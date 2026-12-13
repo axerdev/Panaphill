@@ -1,4 +1,4 @@
-# Panaphill 0.1.0
+# Panaphill 0.2.0
 
 A playable early-Philicorda study. The sound is synthesized in real time. The studio, tilted keys and stompboxes are replaceable vector artwork.
 
@@ -6,7 +6,7 @@ A playable early-Philicorda study. The sound is synthesized in real time. The st
 
 ## First session
 
-- **Windows x64** — Unzip the Windows package. Run Panaphill.exe for standalone playback. For Ableton Live, copy the complete Panaphill.vst3 folder to `C:\Program Files\Common Files\VST3\`, rescan VST3 and load Panaphill on a MIDI track.
+- **Windows x64** — Unzip the Windows package. Run Panaphill.exe for standalone playback. For Ableton Live, copy the complete Panaphill.vst3 folder to `C:\Program Files\Common Files\VST3`, rescan VST3 and load Panaphill on a MIDI track.
 - **Logic Pro** — Use the universal AU instrument. Quit Logic and copy Panaphill.component into `~/Library/Audio/Plug-Ins/Components/`. Open Logic, create a software instrument track and select AU Instruments > Panaphill > Panaphill > Stereo. Check Plug-in Manager if needed. The development package is ad hoc signed. For local testing, build from source if macOS requires a trusted distributor.
 - **Other Mac hosts** — Place Panaphill.vst3 in `~/Library/Audio/Plug-Ins/VST3/`. The standalone app is also included in the Mac build target.
 - **Manual** — MIDI 36 through 84 inclusive. Middle C is MIDI 60. The key numbers are the same in hosts that label the octaves differently. Play the on-screen keys by clicking or dragging. Velocity is deliberately ignored. CC11 shapes volume, CC1 adds vibrato, CC64 sustains, pitch bend covers +/-2 semitones.
@@ -14,7 +14,15 @@ A playable early-Philicorda study. The sound is synthesized in real time. The st
 
 ## Panel
 
-Toggles light orange when selected. Drag knobs vertically. Shift-drag for precision, double-click for the default. The preset name opens both banks. Arrows step through 14 factory sounds. Edit any sound directly. Save writes a portable `.panaphill` XML file. Choose an existing file to update it. Import loads a copy into the user bank. Rename saves a user copy of a factory patch or renames a bank entry, moving the previous user file to the trash. The host stores a full snapshot independently of the files.
+Active switches are white. Drag knobs vertically and drag the master fader horizontally. Shift-drag for precision or double-click to reset. The meters show stereo output peaks in dBFS.
+
+### Preset browser
+
+Click the preset name. Type to filter by name, manual, enabled effects or Vitalis mode. Use the up and down arrows to audition, Enter to load and close, or Escape to close. Click once to audition, twice to load and close. Click Tags to select a category. Click a star to mark a favorite and Favorites to filter the list. The toolbar arrows step through all 14 factory sounds and the user bank.
+
+Save writes a portable `.panaphill` file to the user bank. Enter a new name to save a copy. Factory sounds stay intact. Import copies external files to the bank. Use the three dots to open the preset folder for sharing. Rename and Delete apply to user files only. Deletion requires confirmation and moves the file to the trash. Your host stores the sound in the project independently of the files.
+
+The plug-in embeds Roboto Black (weight 900). See [Roboto-LICENSE.txt](Roboto-LICENSE.txt). System file pickers use the native OS appearance.
 
 | Control | Result |
 | --- | --- |
@@ -51,6 +59,6 @@ CheckHost expects a new output file. It instantiates the compiled instrument, ch
 bash build-mac.sh
 ```
 
-The script builds a universal arm64 and x86_64 AUv2, VST3 and app, verifies both architectures, runs the engine tests and packages them in `build-mac/Panaphill-macOS-Universal.zip`. After installing the component, run `auval -v aumu Ph62 Pnph`. The manual GitHub Actions workflow runs that validator on its isolated Mac. These are development builds without Developer ID notarization. Test a saved Logic project on both architectures before a public release.
+The script builds a universal arm64 and x86_64 AUv2, VST3 and app, verifies both architectures, runs the engine tests and packages them in `build-mac/Panaphill-macOS-Universal.zip`. After installing the component, run `auval -v aumu Ph62 Pnph`. The manual GitHub Actions workflow runs that validator for native Apple Silicon and Intel under Rosetta. The Intel build targets macOS 10.14, the arm64 build targets macOS 11. These are development builds without Developer ID notarization. Test a saved Logic project on both architectures before a public release.
 
 See [MODEL.md](MODEL.md) for circuit references, pin assignments and the limits of the sound model.

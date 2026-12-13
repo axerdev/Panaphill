@@ -20,7 +20,7 @@ for bundle in AU/Panaphill.component VST3/Panaphill.vst3 Standalone/Panaphill.ap
     codesign --force --sign - --timestamp=none "$target"
     codesign --verify --strict "$target"
 done
-cp README.md MODEL.md Panaphill.png "$out/"
+cp README.md MODEL.md Roboto-LICENSE.txt Panaphill.png "$out/"
 ditto -c -k --sequesterRsrc "$out" build-mac/Panaphill-macOS-Universal.zip
 echo "Universal build available in build-mac/Panaphill-macOS-Universal.zip"
 # An isolated runner has no existing copy of the component. Never install
