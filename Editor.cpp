@@ -322,7 +322,7 @@ class Panel final : public AudioProcessorEditor, private Timer {
         shade(g, box, 13);
         rect(g, box, rgb(0x242428), 13);
         button(g, {860, 167, 47, 35}, "x", Close);
-        label(g, overlay == Info ? "Panaphill   /   0.1.0" : "Instrument settings", {343, 163, 509, 44}, 26,
+        label(g, overlay == Info ? "Panaphill   /   " JucePlugin_VersionString : "Instrument settings", {343, 163, 509, 44}, 26,
               cream, Justification::centredLeft);
         if (overlay == Info) {
             StringArray lines{"The early Philicorda   /   12 oscillators, 73 pitches",
