@@ -1,0 +1,8 @@
+/build*/
+.DS_Store
+.vs/
+*.user
+*.wav
+*.zip
+*.obj
+*.pdb
