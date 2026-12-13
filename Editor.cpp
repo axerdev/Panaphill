@@ -645,8 +645,12 @@ class Panel final : public AudioProcessorEditor, private Timer {
             label(g, i ? "R" : "L", {429, y - 4, 23, 18}, 13, dim);
             float db = Decibels::gainToDecibels(meters[i], -60.f);
             for (int j = 0; j < 60; ++j) {
-                bool lit = db > j - 60;
-                rect(g, {456.f + 6 * j, y, 5, 10}, lit ? white : gray(j >= 54 ? 104 : 66));
+                const int segmentDb = j - 60;
+                const bool lit = db > segmentDb;
+                const auto colour = segmentDb >= -3    ? rgb(lit ? 0xff5147 : 0x682f2c)
+                                    : segmentDb >= -12 ? rgb(lit ? 0xffd442 : 0x615328)
+                                                       : rgb(lit ? 0x50e57c : 0x255039);
+                rect(g, {456.f + 6 * j, y, 5, 10}, colour);
             }
         }
         for (int i = 0; i <= 5; ++i) {

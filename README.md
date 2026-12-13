@@ -1,4 +1,4 @@
-# Panaphill 0.2.1
+# Panaphill 0.2.2
 
 A playable early-Philicorda study. The sound is synthesized in real time. The studio, tilted keys and stompboxes are replaceable vector artwork.
 
@@ -14,7 +14,7 @@ A playable early-Philicorda study. The sound is synthesized in real time. The st
 
 ## Panel
 
-The instrument and pedals use their own colors. Active organ switches are orange. The preset and output strips, menus and dialogs use grayscale. Drag knobs vertically and drag the master fader horizontally. Shift-drag for precision or double-click to reset. The meters show stereo output peaks in dBFS.
+The instrument and pedals use their own colors. Active organ switches are orange. The preset and output strips, menus and dialogs use grayscale except for the stereo meter. Its green segments turn to yellow at -12 dBFS and red at -3 dBFS. Drag knobs vertically and drag the master fader horizontally. Shift-drag for precision or double-click to reset. The meters show stereo output peaks in dBFS.
 
 ### Preset browser
 
