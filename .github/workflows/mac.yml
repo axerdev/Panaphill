@@ -1,0 +1,21 @@
+name: Mac AU and VST3
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  universal:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build universal binaries and validate the Audio Unit
+        run: bash build-mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Panaphill-macOS-Universal
+          path: build-mac/Panaphill-macOS-Universal.zip
+          retention-days: 7
+          if-no-files-found: error
