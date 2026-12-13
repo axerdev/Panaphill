@@ -1,6 +1,6 @@
-# Panaphill 0.2.2
+# Panaphill 0.4.0 preview
 
-A playable early-Philicorda study. The sound is synthesized in real time. The studio, tilted keys and stompboxes are replaceable vector artwork.
+A playable early-Philicorda study. The sound is synthesized in real time. Andaz Fuzz and Vitalis Stereo Reverb use layered PNGs rendered in Blender Cycles. The studio and tilted organ retain their vector artwork.
 
 ![Panaphill editor](Panaphill.png)
 
@@ -15,6 +15,36 @@ A playable early-Philicorda study. The sound is synthesized in real time. The st
 ## Panel
 
 The instrument and pedals use their own colors. Active organ switches are orange. The preset and output strips, menus and dialogs use grayscale except for the stereo meter. Its green segments turn to yellow at -12 dBFS and red at -3 dBFS. Drag knobs vertically and drag the master fader horizontally. Shift-drag for precision or double-click to reset. The meters show stereo output peaks in dBFS.
+
+### Andaz Fuzz
+
+Click the painted logo to zoom in. Click outside the pedal, click the X or press Escape to return. The amber lamp lights when the effect is enabled. Both views use the same automatable parameters. Dry / Spring routing bypasses the pedals.
+
+The five PNGs in `Art/Andaz` are embedded at build time. To regenerate from the original artist-supplied model, use Blender 5.2 and Python with Pillow. Use a fresh scratch directory when changing the model, camera or lights. Completed frames are reused when resuming the same render.
+
+```sh
+blender --background --factory-startup --disable-autoexec Andaz-Fuzz.blend --threads 6 --python-exit-code 1 --python Tools/render_andaz.py -- build-art
+python Tools/pack_andaz.py build-art
+```
+
+The render script adds the footswitch and lamp in memory. It does not save the Blender scene. Each dial has 128 separate views in a 16 by 8 sheet. The original model is not required to compile or run the plug-in.
+
+### Vitalis Stereo Reverb
+
+Click the Vitalis logo for a close-up. Press Escape, click the X or click outside to return. Both views support vertical drag, the scroll wheel, Shift for fine adjustment and double-click to reset. The white Mode knob steps through eight sounds. You can also click a printed mode name. An amber lamp marks the selection.
+
+- Press the right switch to toggle reverb. The red Status lamp shows when Vitalis is in the signal path. Dry / Spring routing bypasses both pedals.
+- Tap the left switch twice within two seconds to set pre-delay. Hold it for 350 ms to freeze the tail until release. Click the Beat lamp to latch or release Infinite.
+- Beat flashes on taps and stays lit during Infinite. When active, pre-delays of 350 ms or longer also pulse at the delay interval.
+- Click the PUSH PRESET lettering or the green Preset row to open the Panaphill browser. The green lamp shows that the six dial settings match the selected preset.
+
+The nine PNGs in `Art/Vitalis` are embedded in every format. To rebuild them from Vitalis-Reverb.blend, use a fresh folder with Blender 5.2, Pycairo and Pillow. The print pass adjusts the clearance above Mode for the angled camera. The Blender scene on disk remains unchanged.
+
+```sh
+python Tools/vitalis_print.py build-vitalis
+blender --background --factory-startup --disable-autoexec Vitalis-Reverb.blend --threads 6 --python-exit-code 1 --python Tools/render_vitalis.py -- build-vitalis
+python Tools/pack_vitalis.py build-vitalis
+```
 
 ### Preset browser
 
@@ -31,8 +61,8 @@ The plug-in embeds Roboto Black (weight 900). See [Roboto-LICENSE.txt](Roboto-LI
 | Split / Chords | Bottom 17 keys get their own registration or fixed chords. Balance adjusts this section |
 | VIB / REV | Common pitch vibrato and Reverbeo spring return |
 | Settings | Fine tuning, oscillator spread, key contact and routing |
-| Andaz | Switch on the pedal, then use Fuzz, Level and Tone |
-| Vitalis | Select a mode from its display. Tap twice to set up to 2000 ms pre-delay. Hold latches the tail. Release Hold to feed in new notes |
+| Andaz | Click the metal switch to enable the pedal. Drag Fuzz (left), Tone (right) or Level (centre). |
+| Vitalis | Drag Mode or click a mode name. Tap twice for pre-delay. Hold the left switch for Infinite or click Beat to latch. The right switch toggles bypass. |
 | Output | Stereo, summed mono or separate dry left and spring right. The last option bypasses both pedals |
 | Panic | Silence sustained notes and effect buffers |
 

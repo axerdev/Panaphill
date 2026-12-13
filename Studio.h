@@ -110,14 +110,33 @@ inline void studioRoom(Graphics &g) {
     // Short patch cables and moulded jack boots.
     for (float x : {723.f, 921.f, 1234.f}) {
         Path cable;
-        cable.startNewSubPath(x - 26, 372);
-        cable.cubicTo(x - 3, 366, x - 30, 543, x + 14, 540);
-        cable.cubicTo(x + 37, 537, x - 3, 369, x + 27, 363);
+        // Andaz has its real side jacks above the neighbouring devices' sockets.
+        if (x == 723.f) {
+            cable.startNewSubPath(697, 372);
+            cable.cubicTo(725, 366, 701, 540, 736, 540);
+            cable.cubicTo(764, 540, 692, 314, 724, 314);
+        } else if (x == 921.f) {
+            cable.startNewSubPath(928, 314);
+            cable.cubicTo(951, 314, 885, 540, 934, 540);
+            cable.cubicTo(965, 540, 912, 390, 944, 390);
+        } else {
+            cable.startNewSubPath(x - 21, 390);
+            cable.cubicTo(x - 3, 390, x - 30, 543, x + 14, 540);
+            cable.cubicTo(x + 37, 537, x - 3, 369, x + 27, 363);
+        }
         for (int i = 0; i < 2; i++) {
             g.setColour(rgb(i ? 0x2a2523 : 0x100d0d));
             g.strokePath(cable, PathStrokeType(i ? 5.f : 10.f));
         }
-        grad(g, {x - 34, 360, 68, 17}, rgb(0x918377), rgb(0x141519), 3);
+        if (x == 723.f) {
+            grad(g, {690, 360, 25, 17}, rgb(0x918377), rgb(0x141519), 3);
+            grad(g, {710, 305, 14, 18}, rgb(0x706b67), rgb(0x121010), 4);
+        } else if (x == 921.f) {
+            grad(g, {923, 382, 22, 16}, rgb(0x918377), rgb(0x141519), 3);
+            grad(g, {928, 305, 12, 18}, rgb(0x706b67), rgb(0x121010), 4);
+        } else {
+            grad(g, {x - 22, 382, 42, 16}, rgb(0x918377), rgb(0x141519), 3);
+        }
     }
     // A tilted console with removable wood, switch plate and key layers.
     shade(g, {39, 170, 660, 321}, 12);
@@ -148,30 +167,6 @@ inline void studioRoom(Graphics &g) {
     line(g, 30, 491, 717, 491, rgb(0xf8c68a), 2);
     for (float x : {71.f, 635.f})
         rect(g, {x, 519, 48, 8}, rgb(0x0a0909), 3);
-    // Stompbox chassis.
-    R fuzz(740, 204, 173, 290), verb(935, 151, 275, 343);
-    for (auto box : {fuzz, verb}) {
-        shade(g, box.translated(0, 12), 11);
-        grad(g, box.translated(0, 16), rgb(0x473745), box == fuzz ? rgb(0x74230e) : rgb(0x241d42), 12);
-        grad(g, box, box == fuzz ? rgb(0xff9554) : rgb(0x48427e), box == fuzz ? rgb(0xc94b24) : rgb(0x211c42),
-             12);
-        g.setColour(cream.withAlpha(.4f));
-        g.drawRoundedRectangle(box.reduced(1), 11, 1.3f);
-        for (auto x : {box.getX() + 12, box.getRight() - 12})
-            for (auto y : {box.getY() + 12, box.getBottom() - 12})
-                screw(g, x, y);
-    }
-    for (int i = 0; i < 7; i++) {
-        float pad = i * 4.f;
-        Path arch;
-        arch.startNewSubPath(953 + pad, 411);
-        arch.lineTo(953 + pad, 267);
-        arch.quadraticTo(953 + pad, 195, 1072, 161 + pad);
-        arch.quadraticTo(1192 - pad, 195, 1192 - pad, 267);
-        arch.lineTo(1192 - pad, 411);
-        g.setColour(rgb(0xafa6f8).withAlpha(.18f));
-        g.strokePath(arch, PathStrokeType(1.f));
-    }
     for (int i = 0; i < 18000; i++) {
         float x = rng.nextFloat() * 1240, y = 78 + rng.nextFloat() * 508;
         rect(g, {x, y, 1, 1}, (i % 2 ? Colours::black : Colours::white).withAlpha(.046f));

@@ -33,7 +33,7 @@ The [historical chord list](https://olps.co.za/kiwix/content/wikipedia_en_all_ma
 
 ### Pedal mapping
 
-The [Cathedral operating manual, pp. 6–9](https://www.zikinf.com/manuels/electro-harmonix-cathedral-manuel-utilisateur-en-44281.pdf#page=6) and [contemporary review](https://www.ehx.com/wp-content/uploads/2020/12/vintage-guitar-cath-rev.pdf) guide the controls. Vitalis uses original algorithms. Two spring responses use dispersive networks. Hall, room and plate change path length and diffusion. Reverse uses two overlapping backwards read heads. Flerb adds opposing modulated delay taps. Echo recirculates the pre-delay and Time mixes in diffusion. Hold is a latch in this build. The 14 full presets include both pedals together with the organ settings.
+The [Cathedral operating manual, pp. 6–9](https://www.zikinf.com/manuels/electro-harmonix-cathedral-manuel-utilisateur-en-44281.pdf#page=6) and [contemporary review](https://www.ehx.com/wp-content/uploads/2020/12/vintage-guitar-cath-rev.pdf) guide the controls. Vitalis uses original algorithms. Two spring responses use dispersive networks. Hall, room and plate change path length and diffusion. Reverse uses two overlapping backwards read heads. Flerb adds opposing modulated delay taps. Echo recirculates the pre-delay and Time mixes in diffusion. The left switch engages Infinite while held. Clicking Beat latches it. The 14 full presets include both pedals together with the organ settings.
 
 ## Calibration still needed
 

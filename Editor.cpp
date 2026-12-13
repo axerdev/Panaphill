@@ -1,5 +1,7 @@
 #include "Plugin.h"
 #include "Studio.h"
+#include "AndazArt.h"
+#include "VitalisArt.h"
 using namespace juce;
 using namespace studio;
 using namespace pan;
@@ -24,8 +26,13 @@ enum Action {
     Scroll,
     Locate,
     Tags,
+    AndazDetail,
+    VitalisDetail,
+    PedalPresets,
+    Ignore,
     Group,
     Choice = 130,
+    ModeRow = 140,
     TagItem = 150,
     Entries = 200
 };
@@ -36,9 +43,41 @@ struct Hit {
     int option = -1;
 };
 
+// All open editors share one decoded set. No file I/O or image decoding during painting.
+struct AndazImages {
+    Image body = ImageFileFormat::loadFrom(AndazArt::Andaz_png, AndazArt::Andaz_pngSize);
+    Image lit = ImageFileFormat::loadFrom(AndazArt::Pilot_png, AndazArt::Pilot_pngSize);
+    Image drive = ImageFileFormat::loadFrom(AndazArt::Fuzz_png, AndazArt::Fuzz_pngSize);
+    Image tone = ImageFileFormat::loadFrom(AndazArt::Tone_png, AndazArt::Tone_pngSize);
+    Image level = ImageFileFormat::loadFrom(AndazArt::Level_png, AndazArt::Level_pngSize);
+};
+
+struct VitalisImages {
+    Image body = ImageFileFormat::loadFrom(VitalisArt::Vitalis_png, VitalisArt::Vitalis_pngSize);
+    Image down = ImageFileFormat::loadFrom(VitalisArt::VPressed_png, VitalisArt::VPressed_pngSize);
+    Image lamps = ImageFileFormat::loadFrom(VitalisArt::VLamps_png, VitalisArt::VLamps_pngSize);
+    Image beat = lamps.getClippedImage({20, 328, 46, 46});
+    Image dials[6] = {
+        ImageFileFormat::loadFrom(VitalisArt::VBlend_png, VitalisArt::VBlend_pngSize),
+        ImageFileFormat::loadFrom(VitalisArt::VTime_png, VitalisArt::VTime_pngSize),
+        ImageFileFormat::loadFrom(VitalisArt::VDamping_png, VitalisArt::VDamping_pngSize),
+        ImageFileFormat::loadFrom(VitalisArt::VFeedback_png, VitalisArt::VFeedback_pngSize),
+        ImageFileFormat::loadFrom(VitalisArt::VPre_png, VitalisArt::VPre_pngSize),
+        ImageFileFormat::loadFrom(VitalisArt::VMode_png, VitalisArt::VMode_pngSize)};
+};
+
 class Panel final : public AudioProcessorEditor, private Timer {
     Panaphill &proc;
     SharedResourcePointer<Roboto> fontResource;
+    SharedResourcePointer<AndazImages> art;
+    SharedResourcePointer<VitalisImages> verb;
+    Image vitalisImage;
+    std::array<int, 9> vitalisState{};
+    int pressed = -1;
+    double pressedAt = 0;
+    bool momentary = false, beat = false;
+    Image pedalImage;
+    std::array<int, 4> pedalState{{-1, -1, -1, -1}};
     Image room;
     std::vector<Hit> hits;
     Patch values{}, baseline{};
@@ -358,6 +397,10 @@ class Panel final : public AudioProcessorEditor, private Timer {
     }
     uint64_t displayedNotes = 0;
     void timerCallback() override {
+        if (pressed == Tap && !momentary && now() - pressedAt >= 350 && proc.value(Freeze) < .5f) {
+            momentary = true;
+            proc.change(Freeze, 1);
+        }
         bool meterChanged = false;
         for (int i = 0; i < 2; ++i) {
             float peak = std::max(meters[i] * .86f, proc.peaks[i].exchange(0));
@@ -370,8 +413,8 @@ class Panel final : public AudioProcessorEditor, private Timer {
         bool expired = statusUntil != 0 && now() >= statusUntil;
         if (expired)
             statusUntil = 0;
-        if (expired || values != proc.snapshot() || displayedNotes != proc.notes.load() ||
-            drawnName != proc.name())
+        if (expired || beat != beatOn(now()) || values != proc.snapshot() ||
+            displayedNotes != proc.notes.load() || drawnName != proc.name())
             repaint();
         else if (meterChanged && !overlay)
             repaint((R(420, 598, 512, 73) * zoom()).getSmallestIntegerContainer());
@@ -431,25 +474,6 @@ class Panel final : public AudioProcessorEditor, private Timer {
             g.drawEllipse(x - r, y - r, 2 * r, 2 * r, 1.3f);
         }
         label(g, dragId == id ? readout(id) : caption, {x - r - 16, y + r + 5, 2 * r + 32, 19}, 13.8f, text);
-    }
-    void led(Graphics &g, float x, float y, bool on, C c) {
-        dot(g, x, y, 5, rgb(0x211c1c));
-        dot(g, x, y, 3.8f, on ? c : c.darker(2.5f));
-        if (on) {
-            glow(g, x, y, 14, c.withAlpha(.42f));
-            dot(g, x - 1, y - 1, 1.5f, cream);
-        }
-    }
-    void foot(Graphics &g, float x, float y, int id, String name, C color) {
-        dot(g, x + 1, y + 3, 18, Colours::black.withAlpha(.5f));
-        for (auto pair : {std::pair<float, int>{17.f, 0xc0ad99},
-                          {15.f, 0x423e3d},
-                          {12.f, 0xffefd9},
-                          {10.f, 0x918a82},
-                          {8.f, 0xccc6b9}})
-            dot(g, x, y, pair.first, rgb(pair.second));
-        label(g, name, {x - 42, y + 20, 84, 20}, 13, color);
-        hit({x - 36, y - 25, 72, 65}, id);
     }
     void tabs(Graphics &g) {
         label(g, "PANAPHILL", {88, 174, 142, 36}, 23, ink, Justification::centredLeft);
@@ -555,37 +579,195 @@ class Panel final : public AudioProcessorEditor, private Timer {
         if (values[Manual] > 0)
             rect(g, {keyX(10, 0) - 3, 340, 6, 14}, coral, 1);
     }
+    // Composite at native resolution before scaling so fractional zoom cannot expose tile edges.
+    void updateAndaz() {
+        const auto frame = [&](int id) {
+            return roundToInt(127.f * jlimit(0.f, 1.f, proc.param(id).getValue()));
+        };
+        const std::array<int, 4> state{{frame(Drive), frame(Tone), frame(Level), values[FuzzOn] > .5f}};
+        if (state == pedalState)
+            return;
+        pedalState = state;
+        pedalImage = art->body.createCopy();
+        Graphics composite(pedalImage);
+        auto drawFrame = [&](const Image &frames, int i, int x, int y) {
+            composite.drawImage(frames, x, y, 112, 144, (i % 16) * 112, (i / 16) * 144, 112, 144);
+        };
+        drawFrame(art->drive, state[0], 134, 100);
+        drawFrame(art->tone, state[1], 362, 100);
+        drawFrame(art->level, state[2], 248, 288);
+        if (state[3]) {
+            composite.drawImageAt(art->lit, 96, 632);
+            glow(composite, 152, 695, 48, rgb(0xff8a30).withAlpha(.38f));
+        }
+    }
+
+    void andaz(Graphics &g, bool detail) {
+        const float k = detail ? .65625f : .36f;
+        const float cx = detail ? 620.f : 826.f, cy = detail ? 343.f : 350.f;
+        const float left = cx - 304 * k, top = cy - 448 * k;
+        auto box = [&](float x, float y, float w, float h) {
+            return R(left + k * x, top + k * y, k * w, k * h);
+        };
+        Graphics::ScopedSaveState save(g);
+        g.setOpacity(1.f);
+        g.setImageResamplingQuality(Graphics::highResamplingQuality);
+        g.drawImage(pedalImage, box(0, 0, 608, 896));
+        if (!detail)
+            hit(box(50, 48, 508, 800), AndazDetail);
+        auto dial = [&](int id, int x, int y) {
+            auto target = box(float(x - 14), float(y - 8), 140, 200);
+            hit(target, id, true);
+            if ((detail || !overlay) && (dragId == id || (hover == id && dragId < 0))) {
+                R value(target.getCentreX() - 39, target.getY() - 25, 78, 23);
+                rect(g, value, gray(16));
+                label(g, readout(id), value, 14, white);
+            }
+        };
+        dial(Drive, 134, 100);
+        dial(Tone, 362, 100);
+        dial(Level, 248, 288);
+        hit(box(102, 624, 302, 220), FuzzOn);
+        label(g, pedalState[3] ? "ON" : "BYPASS", box(205, 786, 198, 50), detail ? 18.f : 13.f, white);
+        if (!detail && hover == AndazDetail && !overlay && dragId < 0) {
+            rect(g, {778, 152, 96, 24}, gray(16));
+            label(g, "ZOOM IN", {778, 152, 96, 24}, 13, white);
+        }
+    }
+    void andazZoom(Graphics &g) {
+        hits.clear();
+        rect(g, {0, 0, W, H}, Colours::black.withAlpha(.76f));
+        hit({0, 0, W, H}, Close);
+        hit({450, 71, 340, 540}, Ignore);
+        andaz(g, true);
+        button(g, {817, 80, 40, 36}, "", Close);
+        cross(g, {837, 98}, hover == Close ? white : paper);
+    }
+    inline static constexpr int dialIds[] = {Blend, pan::Time, Damping, Feedback, Predelay, Mode};
+    inline static constexpr int dialX[] = {166, 308, 451, 592, 734, 874};
+    inline static constexpr int lampY[] = {346, 375, 404, 434, 463, 492, 521, 550, 580};
+
+    bool beatOn(double t) const {
+        if (values[Freeze] > .5f || pressed == Tap || (lastTap > 0 && t - lastTap < 110))
+            return true;
+        // Don't strobe at audio-effect rates. Very short delays flash only on taps.
+        const double period = values[Predelay];
+        return values[SpaceOn] > .5f && values[Output] != 2 && period >= 350 &&
+               std::fmod(t - lastTap, period) < 100;
+    }
+
+    void updateVitalis() {
+        bool recalled = proc.name() == baseName;
+        for (int id = Mode; id <= Predelay; ++id)
+            recalled &= std::abs(values[id] - baseline[id]) <= .001f;
+        const bool active = values[SpaceOn] > .5f && values[Output] != 2;
+        std::array<int, 9> state{};
+        for (int i = 0; i < 5; ++i)
+            state[i] = roundToInt(127.f * jlimit(0.f, 1.f, proc.param(dialIds[i]).getValue()));
+        state[5] = jlimit(0, 7, roundToInt(values[Mode]));
+        state[6] = recalled;
+        state[7] = active;
+        state[8] = pressed;
+        beat = beatOn(now());
+        if (state == vitalisState && vitalisImage.isValid())
+            return;
+        vitalisState = state;
+        vitalisImage = verb->body.createCopy();
+        Graphics g(vitalisImage);
+        for (int i = 0; i < 6; ++i) {
+            const int index = state[i];
+            g.drawImage(verb->dials[i], dialX[i] - 48, 158, 96, 96,
+                        (index % 16) * 96, (index / 16) * 96, 96, 96);
+        }
+        if (pressed == Tap || pressed == SpaceOn) {
+            const int x = (pressed == Tap ? 235 : 803) - 62;
+            g.drawImage(verb->down, x, 596, 124, 132, x - 164, 18, 124, 132);
+        }
+        auto light = [&](int x, int y, int r, C colour) {
+            g.setOpacity(1.f);
+            g.drawImage(verb->lamps, x-r, y-r, 2*r, 2*r, x-r-354, y-r-304, 2*r, 2*r);
+            glow(g, float(x), float(y), 2.f*r, colour.withAlpha(.46f));
+        };
+        light(661, lampY[state[5]], 13, rgb(0xffa51e));
+        if (recalled)
+            light(661, 580, 13, rgb(0x24ff80));
+        if (active)
+            light(644, 655, 23, rgb(0xff3527));
+    }
+
+    void vitalis(Graphics &g, bool detail) {
+        const float k = detail ? .76f : .31f;
+        const float cx = detail ? 620.f : 1077.f, cy = detail ? 343.f : 348.f;
+        auto box = [&](float x, float y, float w, float h) {
+            return R(cx + (x-519)*k, cy + (y-450)*k, k*w, k*h);
+        };
+        Graphics::ScopedSaveState save(g);
+        g.setOpacity(1.f);
+        g.setImageResamplingQuality(Graphics::highResamplingQuality);
+        g.drawImage(vitalisImage, box(0, 0, 1038, 900));
+        if (beat) {
+            g.drawImage(verb->beat, box(374, 632, 46, 46));
+            glow(g, cx + (397-519)*k, cy + (655-450)*k, 48*k, rgb(0x30ff75).withAlpha(.46f));
+        }
+        if (!detail && overlay)
+            return;
+        hit(box(80, 90, 878, 750), detail ? Ignore : VitalisDetail);
+        const int focus = dragId >= 0 ? dragId : hover;
+        String hint;
+        for (int i = 0; i < 6; ++i) {
+            int id = dialIds[i];
+            hit(box(float(dialX[i]-68), 142, 136, 183), id, true);
+            if (focus == id)
+                hint = String(spec[id].name) + "    /    " + readout(id);
+        }
+        for (int i = 0; i < 8; ++i) {
+            auto row = box(638, float(lampY[i])-14.6f, 205, 29.5f);
+            hit(row, ModeRow+i);
+            if (focus == ModeRow+i) {
+                rect(g, row, Colours::white.withAlpha(.16f));
+                hint = modes[i];
+            }
+        }
+        hit(box(637, 565, 207, 32), PedalPresets);
+        hit(box(808, 98, 134, 44), PedalPresets);
+        hit(box(151, 601, 165, 163), Tap);
+        hit(box(322, 610, 120, 74), Freeze);
+        hit(box(602, 607, 287, 72), SpaceOn);
+        hit(box(722, 679, 165, 85), SpaceOn);
+        if (focus == VitalisDetail)
+            hint = "Zoom in";
+        else if (focus == PedalPresets)
+            hint = "Browse presets";
+        else if (focus == Tap || pressed == Tap) {
+            hint = "Tap twice    /    Hold for infinite";
+            if (values[Freeze] > .5f)
+                hint = "Infinite hold";
+            else if (lastTap > 0 && now() < statusUntil)
+                hint = status;
+        } else if (focus == Freeze)
+            hint = values[Freeze] > .5f ? "Release infinite hold" : "Latch infinite hold";
+        else if (focus == SpaceOn)
+            hint = values[Output] == 2 ? "Stems    /    Bypassed"
+                                       : vitalisState[7] ? "Reverb on" : "Bypass";
+        if (hint.isNotEmpty()) {
+            R bar(cx-127, cy-360*k-33, 254, 25);
+            rect(g, bar, gray(16));
+            label(g, hint.toUpperCase(), bar, 14, white);
+        }
+    }
+
+    void vitalisZoom(Graphics &g) {
+        hits.clear();
+        rect(g, {0, 0, W, H}, Colours::black.withAlpha(.76f));
+        hit({0, 0, W, H}, Close);
+        vitalis(g, true);
+        button(g, {981, 71, 40, 36}, "", Close);
+        cross(g, {1001, 89}, hover == Close ? white : paper);
+    }
+
     void pedals(Graphics &g) {
-        C dark = rgb(0x301b17), lilac = rgb(0xd1c7ff);
-        label(g, "ANDAZ", {745, 218, 162, 39}, 35, dark, Justification::centred);
-        label(g, "F  U  Z  Z", {749, 253, 155, 22}, 17, dark);
-        knob(g, 788, 310, 21, Drive, "Fuzz", dark, cream);
-        knob(g, 864, 310, 21, Level, "Level", dark, cream);
-        knob(g, 826, 380, 19, Tone, "Tone", dark, cream);
-        led(g, 780, 444, values[FuzzOn] > .5f, rgb(0xffeb62));
-        foot(g, 826, 444, FuzzOn, values[FuzzOn] > .5f ? "ON" : "BYPASS", dark);
-        label(g, "VITALIS", {943, 165, 258, 47}, 42, paper, Justification::centred);
-        label(g, "S T E R E O   R E V E R B", {943, 208, 258, 19}, 12.5f, lilac);
-        int ids[] = {Blend, pan::Time, Damping, Feedback, Predelay};
-        const char *names[] = {"Blend", "Time", "Tone", "Feedback", "Pre-delay"};
-        for (int i = 0; i < 5; i++)
-            knob(g, 987.f + 85 * (i % 3), 264.f + 78 * (i / 3), 20, ids[i], names[i], paper, lilac,
-                 true);
-        knob(g, 1157, 342, 20, Mode, "Mode", paper, lilac, true);
-        R display(962, 391, 221, 28);
-        rect(g, display, rgb(0x17142d));
-        label(g, String("0") + String(1 + int(values[Mode])) + "    " + readout(Mode).toUpperCase(),
-              display, 14.7f, lilac);
-        arrow(g, 1165, 405, 0, paper, 4);
-        hit(display, Mode);
-        led(g, 970, 447, values[SpaceOn] > .5f, mint);
-        foot(g, 1010, 447, SpaceOn, values[SpaceOn] > .5f ? "ON" : "BYPASS", paper);
-        led(g, 1180, 447, values[Freeze] > .5f, coral);
-        foot(g, 1137, 447, Tap, "TAP", paper);
-        R hold(1054, 433, 44, 28);
-        rect(g, hold, values[Freeze] > .5f ? coral : rgb(0x464064));
-        label(g, "HOLD", hold, 12, values[Freeze] > .5f ? ink : paper);
-        hit(hold, Freeze);
+        andaz(g, false);
+        vitalis(g, false);
     }
     bool edited() const {
         for (int i = 0; i < Count; ++i)
@@ -799,13 +981,10 @@ class Panel final : public AudioProcessorEditor, private Timer {
     }
     void choices(Graphics &g) {
         hits.clear();
-        bool output = overlay == Output;
-        float x = output ? 215.f : 962.f;
-        int n = int(spec[overlay].hi) + 1;
-        float y = (output ? 624.f : 391.f) - n * 35 - 4;
+        int n = int(spec[Output].hi) + 1;
         for (int i = 0; i < n; ++i)
-            button(g, {x, y + 35 * i, output ? 168.f : 221.f, 35}, output ? routing[i] : modes[i], Choice + i,
-                   int(values[overlay]) == i);
+            button(g, {215.f, 620.f + (i - n) * 35, 168.f, 35}, routing[i], Choice + i,
+                   int(values[Output]) == i);
     }
 
     void modal(Graphics &g) {
@@ -823,7 +1002,7 @@ class Panel final : public AudioProcessorEditor, private Timer {
                               "CC1 adds vibrato. CC64 sustains. Pitch bend spans two semitones.",
                               "Split and Chords use the lowest 17 keys. Vox 3 has its own 2' feed.",
                               "Drag knobs vertically. Shift is fine adjustment. Double-click resets.",
-                              "Tap twice for pre-delay. Hold latches the Vitalis tail.",
+                              "Tap twice for pre-delay. Hold for Infinite or click Beat to latch.",
                               "Dry L / Spring R prints separate stems and bypasses both pedals.",
                               "Save creates a .panaphill file. Open your bank from the preset name."};
             int y = 222;
@@ -924,8 +1103,12 @@ class Panel final : public AudioProcessorEditor, private Timer {
             filter(false);
             return;
         }
+        if (id >= ModeRow && id < ModeRow + 8) {
+            proc.change(Mode, float(id - ModeRow));
+            return;
+        }
         if (id >= Choice) {
-            proc.change(overlay, float(id - Choice));
+            proc.change(Output, float(id - Choice));
             stage(0);
             return;
         }
@@ -964,10 +1147,14 @@ class Panel final : public AudioProcessorEditor, private Timer {
             }
             [[fallthrough]];
         case Bank:
-        case Mode:
         case Info:
         case Settings:
+        case AndazDetail:
+        case VitalisDetail:
             stage(id);
+            break;
+        case PedalPresets:
+            stage(Bank);
             break;
         case Remove:
         case Save:
@@ -990,16 +1177,6 @@ class Panel final : public AudioProcessorEditor, private Timer {
             proc.change(Freeze, 0);
             flash("All notes and tails cleared");
             break;
-        case Tap: {
-            double diff = now() - lastTap;
-            lastTap = now();
-            if (diff >= 30 && diff <= 2000) {
-                proc.change(Predelay, float(diff));
-                flash("Pre-delay    /    " + String(diff, 0) + " ms");
-            } else
-                flash("Tap again within two seconds");
-            break;
-        }
         default:
             if (id >= 0 && id < Count)
                 proc.change(id, h.option >= 0 ? float(h.option) : float(values[id] < .5f));
@@ -1051,6 +1228,8 @@ class Panel final : public AudioProcessorEditor, private Timer {
         g.addTransform(AffineTransform::scale(zoom()));
         g.drawImageAt(room, 0, 0);
         values = proc.snapshot();
+        updateAndaz();
+        updateVitalis();
         displayedNotes = proc.notes.load();
         drawnName = proc.name();
         hits.clear();
@@ -1059,6 +1238,12 @@ class Panel final : public AudioProcessorEditor, private Timer {
         pedals(g);
         bars(g);
         switch (overlay) {
+        case VitalisDetail:
+            vitalisZoom(g);
+            break;
+        case AndazDetail:
+            andazZoom(g);
+            break;
         case Bank:
             browser(g);
             break;
@@ -1067,7 +1252,6 @@ class Panel final : public AudioProcessorEditor, private Timer {
         case Save:
             prompt(g);
             break;
-        case Mode:
         case Output:
             choices(g);
             break;
@@ -1102,6 +1286,11 @@ class Panel final : public AudioProcessorEditor, private Timer {
             if (diff < 0 || diff > page * rowHeight - 4 - scrollTravel)
                 scroll = jlimit(0, n, scroll + (diff < 0 ? -page : page));
             scrollStart = scroll;
+        } else if (h.id == Tap || h.id == SpaceOn) {
+            pressed = h.id;
+            pressedAt = now();
+            if (pressed == SpaceOn)
+                proc.change(SpaceOn, float(proc.value(SpaceOn) < .5f));
         } else if (h.knob) {
             if (e.getNumberOfClicks() > 1) {
                 proc.change(h.id, spec[h.id].init);
@@ -1119,7 +1308,7 @@ class Panel final : public AudioProcessorEditor, private Timer {
         else if (!overlay && keyAt(pos) >= 0) {
             playingKey = true;
             proc.mouseKey = keyAt(pos);
-        } else if ((overlay == Bank && pos.x > 362) || overlay == Output || overlay == Mode ||
+        } else if ((overlay == Bank && pos.x > 362) || overlay == Output ||
                    ((overlay == Info || overlay == Settings) && !R(310, 147, 620, 393).contains(pos)))
             done();
         if (field.isVisible() && isShowing())
@@ -1127,6 +1316,15 @@ class Panel final : public AudioProcessorEditor, private Timer {
         repaint();
     }
     void mouseWheelMove(const MouseEvent &e, const MouseWheelDetails &wheel) override {
+        const auto h = at(pt(e));
+        if (h.knob && h.id >= Mode && h.id <= Predelay && wheel.deltaY != 0 && dragId < 0) {
+            auto &param = proc.param(h.id);
+            float step = h.id == Mode ? 1.f / 7 : e.mods.isShiftDown() ? .002f : .02f;
+            float v = param.getValue() + (wheel.deltaY > 0 ? step : -step);
+            proc.change(h.id, param.convertFrom0to1(jlimit(0.f, 1.f, v)));
+            repaint();
+            return;
+        }
         if (overlay != Bank || showTags || pt(e).x > 362 || wheel.deltaY == 0)
             return;
         int n = std::max(1, roundToInt(std::abs(wheel.deltaY) * 12));
@@ -1151,6 +1349,10 @@ class Panel final : public AudioProcessorEditor, private Timer {
         }
     }
     void endDrag() {
+        if (momentary)
+            proc.change(Freeze, 0);
+        momentary = false;
+        pressed = -1;
         if (dragId >= 0 && dragId < Count)
             proc.param(dragId).endChangeGesture();
         dragId = -1;
@@ -1159,6 +1361,20 @@ class Panel final : public AudioProcessorEditor, private Timer {
         playingKey = false;
     }
     void mouseUp(const MouseEvent &) override {
+        if (pressed == Tap) {
+            if (momentary || now() - pressedAt >= 350) {
+                lastTap = 0;
+            } else {
+                const double interval = pressedAt - lastTap;
+                if (lastTap > 0 && interval >= 30 && interval <= 2000) {
+                    proc.change(Predelay, float(interval));
+                    flash("Pre-delay    /    " + String(interval, 0) + " ms");
+                } else {
+                    flash("Tap again within two seconds");
+                }
+                lastTap = pressedAt;
+            }
+        }
         endDrag();
         repaint();
     }
