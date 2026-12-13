@@ -420,10 +420,10 @@ class Panel final : public AudioProcessorEditor, private Timer {
         }
         dot(g, x + 1, y + 3, r + 1.5f, Colours::black.withAlpha(.41f));
         dot(g, x, y, r, gray(20));
-        g.setGradientFill(ColourGradient(silver ? gray(249) : gray(94), x, y - r,
-                                         silver ? gray(163) : gray(30), x, y + r, false));
+        g.setGradientFill(ColourGradient(silver ? rgb(0xfff9e8) : gray(94), x, y - r,
+                                         silver ? rgb(0xa6a39f) : gray(30), x, y + r, false));
         g.fillEllipse(x - r + 1, y - r + 1, 2 * r - 2, 2 * r - 2);
-        dot(g, x, y, r - 3, silver ? gray(221) : gray(39));
+        dot(g, x, y, r - 3, silver ? rgb(0xe4ddca) : gray(39));
         line(g, x + std::sin(a) * r * .36f, y - std::cos(a) * r * .36f, x + std::sin(a) * r * .89f,
              y - std::cos(a) * r * .89f, silver ? ink : white, 2.4f);
         if (hover == id || dragId == id) {
@@ -433,17 +433,21 @@ class Panel final : public AudioProcessorEditor, private Timer {
         label(g, dragId == id ? readout(id) : caption, {x - r - 16, y + r + 5, 2 * r + 32, 19}, 13.8f, text);
     }
     void led(Graphics &g, float x, float y, bool on, C c) {
-        dot(g, x, y, 5, gray(29));
+        dot(g, x, y, 5, rgb(0x211c1c));
         dot(g, x, y, 3.8f, on ? c : c.darker(2.5f));
         if (on) {
             glow(g, x, y, 14, c.withAlpha(.42f));
-            dot(g, x - 1, y - 1, 1.5f, white);
+            dot(g, x - 1, y - 1, 1.5f, cream);
         }
     }
     void foot(Graphics &g, float x, float y, int id, String name, C color) {
         dot(g, x + 1, y + 3, 18, Colours::black.withAlpha(.5f));
-        for (auto pair : {std::pair<float, int>{17.f, 194}, {15.f, 65}, {12.f, 251}, {10.f, 139}, {8.f, 207}})
-            dot(g, x, y, pair.first, gray(uint8_t(pair.second)));
+        for (auto pair : {std::pair<float, int>{17.f, 0xc0ad99},
+                          {15.f, 0x423e3d},
+                          {12.f, 0xffefd9},
+                          {10.f, 0x918a82},
+                          {8.f, 0xccc6b9}})
+            dot(g, x, y, pair.first, rgb(pair.second));
         label(g, name, {x - 42, y + 20, 84, 20}, 13, color);
         hit({x - 36, y - 25, 72, 65}, id);
     }
@@ -463,31 +467,31 @@ class Panel final : public AudioProcessorEditor, private Timer {
                   : i == 8 ? String("VIB")
                            : String("REV"),
                   {x, 174, 36, 21}, 14, ink);
-            rect(g, r.translated(0, 2), gray(105), 3);
-            rect(g, r, gray(24), 3);
+            rect(g, r.translated(0, 2), rgb(0x74675b), 3);
+            rect(g, r, rgb(0x191816), 3);
             auto face = r.reduced(2).withTrimmedBottom(on ? 1.f : 6.f).translated(0, on ? 1.f : 0.f);
-            grad(g, face, on ? gray(182) : gray(70), on ? gray(254) : gray(29), 1);
-            rect(g, {x + 10, on ? 227.f : 201.f, 16, 2.6f}, on ? ink : dim.withAlpha(.6f), 0);
+            grad(g, face, on ? rgb(0x9c3818) : rgb(0x454440), on ? rgb(0xe76932) : rgb(0x202122), 3);
+            rect(g, {x + 10, on ? 227.f : 201.f, 16, 2.6f}, on ? cream : dim.withAlpha(.6f), 1);
             hit(r.expanded(0, 7), id);
         }
         label(g, "OCTAVE", {231, 240, 128, 20}, 12, ink);
         label(g, "VOX", {365, 240, 195, 20}, 12, ink);
         label(g, "EFFECTS", {572, 240, 86, 20}, 12, ink);
         for (int i = 0; i < 6; i++)
-            line(g, 92, 233.f + i * 5, 210, 233.f + i * 5, gray(72), 2);
-        line(g, 89, 265, 662, 265, gray(134));
+            line(g, 92, 233.f + i * 5, 210, 233.f + i * 5, rgb(0x574535), 2);
+        line(g, 89, 265, 662, 265, rgb(0x948474));
         for (int i = 0; i < 3; i++) {
             R r(90.f + 53 * i, 285, 51, 30);
             bool on = int(values[Manual]) == i;
-            rect(g, r, on ? white : gray(44));
-            label(g, playing[i], r, 13, on ? ink : white);
+            rect(g, r, on ? rgb(0x9a3e20) : rgb(0x35312d), 3);
+            label(g, playing[i], r, 13, cream);
             hit(r, Manual, false, i);
         }
         label(g, "MANUAL", {92, 316, 153, 18}, 11.5f, ink);
         int ids[] = {Balance, Rate, Depth, Spring, pan::Expression};
         const char *names[] = {"Balance", "Rate", "Vibrato", "Reverbeo", "Swell"};
         for (int i = 0; i < 5; i++)
-            knob(g, 292.f + 83 * i, 294, 19, ids[i], names[i], ink, gray(94));
+            knob(g, 292.f + 83 * i, 294, 19, ids[i], names[i], ink, rgb(0xb64520));
     }
     // Perspective is shared by drawing and hit testing, including raised keys.
     static float keyX(float i, float t) { return 69 - 14 * t + (610 + 28 * t) * i / 29.f; }
@@ -517,7 +521,7 @@ class Panel final : public AudioProcessorEditor, private Timer {
     }
     void keyboard(Graphics &g) {
         auto bits = proc.notes.load();
-        fill(g, poly({{68, 356}, {680, 356}, {695, 490}, {54, 490}}), gray(41));
+        fill(g, poly({{68, 356}, {680, 356}, {695, 490}, {54, 490}}), rgb(0x302722));
         for (int pass = 0; pass < 2; ++pass) {
             int w = 0;
             for (int i = 0; i < 49; i++) {
@@ -525,22 +529,23 @@ class Panel final : public AudioProcessorEditor, private Timer {
                 if (blk == bool(pass)) {
                     auto path = keyShape(i, w);
                     if (!blk) {
-                        grad(g, {keyX(float(w), 1), 471, 21, 18}, gray(173), gray(124), 1);
+                        grad(g, {keyX(float(w), 1), 471, 21, 18}, rgb(0xbcab95), rgb(0x897a68), 1);
                         if (active)
                             path.applyTransform(AffineTransform::translation(0, 5));
-                        g.setGradientFill(ColourGradient(active ? gray(87) : gray(170), 0, 356,
-                                                         active ? gray(190) : gray(249), 0, 437, false));
+                        g.setGradientFill(ColourGradient(active ? coral : rgb(0xb4a995), 0, 356,
+                                                         active ? rgb(0xffb16f) : rgb(0xfff9eb), 0, 437,
+                                                         false));
                         g.fillPath(path);
                         if (i < 17 && values[Manual] == 2)
                             label(g, chordNames[i], {keyX(float(w), 1), 444, 21, 22}, 12, ink);
                     } else {
                         g.setColour(Colours::black.withAlpha(.31f));
                         g.fillPath(path, AffineTransform::translation(3, 5));
-                        fill(g, path, active ? gray(145) : gray(16));
-                        line(g, keyX(w - .19f, 0), 358, keyX(w - .21f, .54f), 418, gray(76), 1.25f);
-                        rect(g, {keyX(w - .23f, .58f), 417, 10, 3}, gray(69), 1);
+                        fill(g, path, active ? rgb(0xc75823) : rgb(0x101013));
+                        line(g, keyX(w - .19f, 0), 358, keyX(w - .21f, .54f), 418, rgb(0x4e4c4a), 1.25f);
+                        rect(g, {keyX(w - .23f, .58f), 417, 10, 3}, rgb(0x484441), 1);
                         if (i < 17 && values[Manual] == 2)
-                            label(g, chordNames[i], {keyX(w - .5f, .5f), 394, 21, 18}, 10, white);
+                            label(g, chordNames[i], {keyX(w - .5f, .5f), 394, 21, 18}, 10, cream);
                     }
                 }
                 if (!blk)
@@ -548,37 +553,37 @@ class Panel final : public AudioProcessorEditor, private Timer {
             }
         }
         if (values[Manual] > 0)
-            rect(g, {keyX(10, 0) - 3, 340, 6, 14}, highlight, 1);
+            rect(g, {keyX(10, 0) - 3, 340, 6, 14}, coral, 1);
     }
     void pedals(Graphics &g) {
-        C dark = gray(24), silverText = gray(230);
+        C dark = rgb(0x301b17), lilac = rgb(0xd1c7ff);
         label(g, "ANDAZ", {745, 218, 162, 39}, 35, dark, Justification::centred);
         label(g, "F  U  Z  Z", {749, 253, 155, 22}, 17, dark);
-        knob(g, 788, 310, 21, Drive, "Fuzz", dark, white);
-        knob(g, 864, 310, 21, Level, "Level", dark, white);
-        knob(g, 826, 380, 19, Tone, "Tone", dark, white);
-        led(g, 780, 444, values[FuzzOn] > .5f, gray(226));
+        knob(g, 788, 310, 21, Drive, "Fuzz", dark, cream);
+        knob(g, 864, 310, 21, Level, "Level", dark, cream);
+        knob(g, 826, 380, 19, Tone, "Tone", dark, cream);
+        led(g, 780, 444, values[FuzzOn] > .5f, rgb(0xffeb62));
         foot(g, 826, 444, FuzzOn, values[FuzzOn] > .5f ? "ON" : "BYPASS", dark);
         label(g, "VITALIS", {943, 165, 258, 47}, 42, paper, Justification::centred);
-        label(g, "S T E R E O   R E V E R B", {943, 208, 258, 19}, 12.5f, silverText);
+        label(g, "S T E R E O   R E V E R B", {943, 208, 258, 19}, 12.5f, lilac);
         int ids[] = {Blend, pan::Time, Damping, Feedback, Predelay};
         const char *names[] = {"Blend", "Time", "Tone", "Feedback", "Pre-delay"};
         for (int i = 0; i < 5; i++)
-            knob(g, 987.f + 85 * (i % 3), 264.f + 78 * (i / 3), 20, ids[i], names[i], paper, silverText,
+            knob(g, 987.f + 85 * (i % 3), 264.f + 78 * (i / 3), 20, ids[i], names[i], paper, lilac,
                  true);
-        knob(g, 1157, 342, 20, Mode, "Mode", paper, silverText, true);
+        knob(g, 1157, 342, 20, Mode, "Mode", paper, lilac, true);
         R display(962, 391, 221, 28);
-        rect(g, display, gray(23));
-        label(g, String("0") + String(1 + int(values[Mode])) + "    " + readout(Mode).toUpperCase() + "",
-              display, 14.7f, silverText);
+        rect(g, display, rgb(0x17142d));
+        label(g, String("0") + String(1 + int(values[Mode])) + "    " + readout(Mode).toUpperCase(),
+              display, 14.7f, lilac);
         arrow(g, 1165, 405, 0, paper, 4);
         hit(display, Mode);
-        led(g, 970, 447, values[SpaceOn] > .5f, lamp);
+        led(g, 970, 447, values[SpaceOn] > .5f, mint);
         foot(g, 1010, 447, SpaceOn, values[SpaceOn] > .5f ? "ON" : "BYPASS", paper);
-        led(g, 1180, 447, values[Freeze] > .5f, highlight);
+        led(g, 1180, 447, values[Freeze] > .5f, coral);
         foot(g, 1137, 447, Tap, "TAP", paper);
         R hold(1054, 433, 44, 28);
-        rect(g, hold, values[Freeze] > .5f ? highlight : gray(69));
+        rect(g, hold, values[Freeze] > .5f ? coral : rgb(0x464064));
         label(g, "HOLD", hold, 12, values[Freeze] > .5f ? ink : paper);
         hit(hold, Freeze);
     }
