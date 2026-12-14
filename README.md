@@ -1,8 +1,8 @@
-# Panaphill 0.1.0
+# Panaphill 0.5.0
 
 A playable early-Philicorda study. The sound is synthesized in real time. The studio, tilted keys and stompboxes are replaceable vector artwork.
 
-![Panaphill editor](Panaphill.png)
+![Panaphill editor](https://raw.githubusercontent.com/axerdev/Panaphill/6b7eba829d0c4bc4336f828d5e81976079083c7c/Panaphill.png?fbclid=PAT01DUAWM6wlleHRuA2FlbQIxMABwZG9mAnNydGMGYXBwX2lkDzU2NzA2NzM0MzM1MjQyNwABp3hCabXYh5jrMIryZ8ySRgz9GNJQcqoVz5DhJFrvy2l65903l5YKkxRgdvls_aem_dbBH7tahEDR41wr7eoggPg)
 
 ## First session
 
