@@ -123,7 +123,7 @@ class Engine {
     }
     void setPatch(const Patch &next) {
         target = next;
-        trimTarget = target[Master] <= -59.99f ? 0 : db(target[Master]);
+        trimTarget = target[OrganPower] < .5f || target[Master] <= -59.99f ? 0 : db(target[Master]);
         for (int i = 0; i < 12; ++i)
             drift[i] = std::sin(i * 4.77f + .31f) * .000028f * target[Age];
     }

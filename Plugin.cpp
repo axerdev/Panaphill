@@ -35,6 +35,8 @@ Patch Panaphill::snapshot() const {
 void Panaphill::prepareToPlay(double sr, int) {
     engine.prepare(sr, snapshot());
     mouseWas = -1;
+    midiHeld = 0;
+    notes = held = attacks = 0;
     for (auto &peak : peaks)
         peak.store(0);
 }
@@ -45,14 +47,17 @@ void Panaphill::processBlock(AudioBuffer<float> &out, MidiBuffer &midi) {
         midi.clear();
         return;
     }
-    if (panic.exchange(false)) {
-        engine.reset();
-        mouseWas = -1;
-    }
+    if (panic.exchange(false))
+        reset();
     engine.setPatch(snapshot());
     int key = mouseKey.load();
+    auto bit = [](int n) -> uint64_t {
+        return n >= 36 && n <= 84 ? uint64_t(1) << (n - 36) : 0;
+    };
+    uint64_t started = 0;
     if (key != mouseWas) {
-        engine.note(mouseWas, false);
+        if (!(midiHeld & bit(mouseWas)))
+            engine.note(mouseWas, false);
         engine.note(key, true);
         mouseWas = key;
     }
@@ -74,16 +79,34 @@ void Panaphill::processBlock(AudioBuffer<float> &out, MidiBuffer &midi) {
         if (meta.numBytes > 3)
             continue;
         auto m = meta.getMessage();
-        if (m.isNoteOnOrOff())
-            engine.note(m.getNoteNumber(), m.isNoteOn());
-        else if (m.isPitchWheel())
+        if (m.isNoteOnOrOff()) {
+            const int n = m.getNoteNumber();
+            if (m.isNoteOn()) {
+                started |= bit(n);
+                midiHeld |= bit(n);
+                engine.note(n, true);
+            } else {
+                midiHeld &= ~bit(n);
+                if (n != key)
+                    engine.note(n, false);
+            }
+        } else if (m.isPitchWheel())
             engine.pitch(m.getPitchWheelValue());
-        else if (m.isController())
+        else if (m.isController()) {
+            if (m.getControllerNumber() == 120 || m.getControllerNumber() == 123) {
+                started = midiHeld = 0;
+                attacks.store(0);
+                mouseWas = -1;
+            }
             engine.cc(m.getControllerNumber(), m.getControllerValue());
+        }
     }
     render(out.getNumSamples());
     midi.clear();
     notes.store(engine.active());
+    held.store(midiHeld);
+    if (started)
+        attacks.fetch_or(started);
     peaks[0].store(std::max(peaks[0].load(), ml));
     peaks[1].store(std::max(peaks[1].load(), mr));
 }
@@ -106,6 +129,10 @@ bool Panaphill::decode(const XmlElement *xml, Patch &p) {
         return false;
     for (int i = 0; i < Count; ++i) {
         auto s = spec[i];
+        if (i == OrganPower && !xml->hasAttribute(s.id)) {
+            p[i] = s.init; // Presets created before the physical power switch.
+            continue;
+        }
         String field = xml->getStringAttribute(s.id);
         if (field.isEmpty() || !field.containsOnly("0123456789.-+eE"))
             return false;

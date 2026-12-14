@@ -1,6 +1,6 @@
-# Panaphill 0.4.0 preview
+# Panaphill 0.5.0 preview
 
-A playable early-Philicorda study. The sound is synthesized in real time. Andaz Fuzz and Vitalis Stereo Reverb use layered PNGs rendered in Blender Cycles. The studio and tilted organ retain their vector artwork.
+A playable early-Philicorda study. The sound is synthesized in real time. The organ, Andaz Fuzz and Vitalis Stereo Reverb use layered Blender Cycles renders. The animated editor works without a 3D engine or external image files.
 
 ![Panaphill editor](Panaphill.png)
 
@@ -14,7 +14,23 @@ A playable early-Philicorda study. The sound is synthesized in real time. Andaz 
 
 ## Panel
 
-The instrument and pedals use their own colors. Active organ switches are orange. The preset and output strips, menus and dialogs use grayscale except for the stereo meter. Its green segments turn to yellow at -12 dBFS and red at -3 dBFS. Drag knobs vertically and drag the master fader horizontally. Shift-drag for precision or double-click to reset. The meters show stereo output peaks in dBFS.
+The instrument and pedals use their own colors. The preset and output strips, menus and dialogs use grayscale except for the stereo meter. Its green segments turn to yellow at -12 dBFS and red at -3 dBFS. Drag knobs vertically and drag the master fader horizontally. Shift-drag for precision or double-click to reset. The meters show stereo output peaks in dBFS.
+
+### Panaphill keyboard
+
+Click the wooden lid for a larger playable view. Escape, the X or a click outside returns to the studio. Play chords from MIDI, or click and slide across the keys. Each key follows its physical press and release even while CC64 sustains the sound.
+
+- Press a lower button to engage a stop and the upper button to disengage it. Click the label between them to toggle. The red button mutes the instrument with a short fade and switches off the lamp.
+- Turn the six dials by dragging or scrolling. Reverbeo controls spring level, Vibrato controls depth, and Vox-chord selects Organ, Split or Chords. Volume sets swell. Balance applies in Split and Chords. The vibrato rate lives in Settings.
+- The original selector mixed in an external source. This instrument has no audio input, so positions 1 and 2 select Stereo and Mono. Select separate dry and spring stems from Output. The selector parks midway when printing stems.
+- Click a stepped dial to advance. Shift-drag continuous controls for precision and double-click to reset them. Older presets open with power on.
+- The faceplate reproduces the photographed six-knob 750 series. The printed chord at MIDI 49 is C#dim. Panaphill retains its previous B9 registration at that position for saved-session compatibility.
+
+The eight PNGs in `Art/Console` are embedded for Windows and macOS. To regenerate from the approved scene, render to a fresh directory. The script reuses existing frames.
+
+```sh
+blender --background --factory-startup --disable-autoexec Philicorda-Phuliups.blend --threads 6 --python-exit-code 1 --python Tools/render_console.py -- build-console
+```
 
 ### Andaz Fuzz
 
@@ -60,7 +76,7 @@ The plug-in embeds Roboto Black (weight 900). See [Roboto-LICENSE.txt](Roboto-LI
 | Vox 1 / 2 / 3 / 4 / 5 | Covered, bright, dedicated 2' fill, solo and mixture |
 | Split / Chords | Bottom 17 keys get their own registration or fixed chords. Balance adjusts this section |
 | VIB / REV | Common pitch vibrato and Reverbeo spring return |
-| Settings | Fine tuning, oscillator spread, key contact and routing |
+| Settings | Fine tuning, oscillator spread, key contact, vibrato rate and routing |
 | Andaz | Click the metal switch to enable the pedal. Drag Fuzz (left), Tone (right) or Level (centre). |
 | Vitalis | Drag Mode or click a mode name. Tap twice for pre-delay. Hold the left switch for Infinite or click Beat to latch. The right switch toggles bypass. |
 | Output | Stereo, summed mono or separate dry left and spring right. The last option bypasses both pedals |
@@ -76,12 +92,12 @@ Use CMake 3.22+ and a C++17 compiler. The first configure downloads the pinned J
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DPANAPHILL_HOST=ON
-cmake --build build --config Release --target Panaphill_VST3 Panaphill_Standalone EngineTest CheckHost --parallel 4
+cmake --build build --config Release --target Panaphill_VST3 Panaphill_Standalone EngineTest CheckHost ConsoleTest --parallel 4
 ctest --test-dir build -C Release --output-on-failure
 .\build\CheckHost_artefacts\Release\CheckHost.exe build\Panaphill_artefacts\Release\VST3\Panaphill.vst3 audition.wav
 ```
 
-CheckHost expects a new output file. It instantiates the compiled instrument, checks parameter names and state recall, then renders four registrations as a 48 kHz stereo WAV.
+ConsoleTest exercises mouse and MIDI input, zoom, state and automation in the editor. CheckHost expects a new output file. It instantiates the compiled instrument, checks parameter names and state recall, then renders four registrations as a 48 kHz stereo WAV.
 
 ### macOS with Xcode tools and CMake
 

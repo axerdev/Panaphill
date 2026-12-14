@@ -129,7 +129,7 @@ inline void studioRoom(Graphics &g) {
             g.strokePath(cable, PathStrokeType(i ? 5.f : 10.f));
         }
         if (x == 723.f) {
-            grad(g, {690, 360, 25, 17}, rgb(0x918377), rgb(0x141519), 3);
+            grad(g, {681, 360, 34, 17}, rgb(0x918377), rgb(0x141519), 3);
             grad(g, {710, 305, 14, 18}, rgb(0x706b67), rgb(0x121010), 4);
         } else if (x == 921.f) {
             grad(g, {923, 382, 22, 16}, rgb(0x918377), rgb(0x141519), 3);
@@ -138,35 +138,10 @@ inline void studioRoom(Graphics &g) {
             grad(g, {x - 22, 382, 42, 16}, rgb(0x918377), rgb(0x141519), 3);
         }
     }
-    // A tilted console with removable wood, switch plate and key layers.
-    shade(g, {39, 170, 660, 321}, 12);
-    fill(g,
-         poly({{30, 494}, {57, 159}, {92, 136}, {657, 136}, {691, 159}, {718, 494}, {712, 519}, {35, 519}}),
-         rgb(0x6a371c));
-    fill(g, poly({{57, 160}, {92, 135}, {656, 135}, {691, 160}}), rgb(0xbf8150));
-    for (int i = 0; i < 20; i++)
-        line(g, 88, 137.f + i, 654, 137.f + i, cream.withAlpha(rng.nextFloat() * .13f));
-    grad(g, {55, 157, 639, 212}, rgb(0xd8965f), rgb(0x754421), 6);
-    grad(g, {67, 167, 615, 190}, rgb(0xfff6df), rgb(0xc4b49b), 4);
-    rect(g, {66, 339, 617, 35}, rgb(0x2a211c), 3);
-    rect(g, {63, 351, 622, 13}, rgb(0x791e19));
-    for (int side = 0; side < 2; side++) {
-        Graphics::ScopedSaveState save(g);
-        if (side)
-            g.addTransform(AffineTransform(-1, 0, 748, 0, 1, 0));
-        fill(g, poly({{31, 491}, {55, 158}, {68, 168}, {68, 348}, {56, 491}}), rgb(0xc47a42));
-        line(g, 55, 162, 32, 490, rgb(0xeeae75), 2);
-        for (int i = 0; i < 21; i++)
-            line(g, 54.f + .49f * i, 166, 32.f + i, 489, rgb(0x482719).withAlpha(rng.nextFloat() * .25f));
-        screw(g, 79, 178);
-        screw(g, 79, 328);
-    }
-    grad(g, {30, 490, 688, 29}, rgb(0xcb844b), rgb(0x723e27), 4);
-    for (int i = 0; i < 20; i++)
-        line(g, 36, 492.f + i, 713, 492.f + i, rgb(0x4e2c1a).withAlpha(.11f * rng.nextFloat()));
-    line(g, 30, 491, 717, 491, rgb(0xf8c68a), 2);
-    for (float x : {71.f, 635.f})
-        rect(g, {x, 519, 48, 8}, rgb(0x0a0909), 3);
+    // Contact shadow and feet beneath the rendered cabinet.
+    shade(g, {31, 327, 669, 145}, 9);
+    for (float x : {67.f, 617.f})
+        rect(g, {x, 470, 48, 9}, rgb(0x0a0909), 3);
     for (int i = 0; i < 18000; i++) {
         float x = rng.nextFloat() * 1240, y = 78 + rng.nextFloat() * 508;
         rect(g, {x, y, 1, 1}, (i % 2 ? Colours::black : Colours::white).withAlpha(.046f));

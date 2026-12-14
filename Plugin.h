@@ -6,12 +6,15 @@ class Panaphill final : public juce::AudioProcessor {
     pan::Engine engine;
     std::array<juce::RangedAudioParameter *, pan::Count> params{};
     int mouseWas = -1;
+    uint64_t midiHeld = 0;
     juce::String patchName = pan::presets[0];
     mutable juce::CriticalSection nameLock;
 
   public:
     std::atomic<float> peaks[2]{};
     std::atomic<uint64_t> notes{0};
+    // Physical keys are independent of sustain. Capture attacks shorter than a UI frame.
+    std::atomic<uint64_t> held{0}, attacks{0};
     std::atomic<int> mouseKey{-1};
     std::atomic<bool> panic{false};
     Panaphill();
@@ -29,6 +32,8 @@ class Panaphill final : public juce::AudioProcessor {
     void reset() override {
         engine.reset();
         mouseWas = -1;
+        midiHeld = 0;
+        notes = held = attacks = 0;
     }
     void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override;
     bool hasEditor() const override { return true; }

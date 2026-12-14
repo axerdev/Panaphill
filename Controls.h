@@ -37,6 +37,7 @@ enum Id {
     Freeze,
     Output,
     Master,
+    OrganPower,
     Count
 };
 struct Spec {
@@ -76,7 +77,8 @@ inline constexpr Spec spec[] = {{"eight", "8' Coupler", 0, 1, 1, 1},
                                 {"predelay", "Pre-delay", 0, 2000, 0.1f, 29, "ms"},
                                 {"freeze", "Infinite hold", 0, 1, 1, 0},
                                 {"output", "Output", 0, 2, 1, 0},
-                                {"master", "Master level", -60, 12, 0.1f, -4, "dB"}};
+                                {"master", "Master level", -60, 12, 0.1f, -4, "dB"},
+                                {"power", "Organ power", 0, 1, 1, 1}};
 static_assert(sizeof(spec) / sizeof(Spec) == Count);
 inline constexpr const char *modes[] = {"Grail Spring", "Accu Spring", "Hall",  "Room",
                                         "Plate",        "Reverse",     "Flerb", "Echo"};
