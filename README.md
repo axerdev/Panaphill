@@ -2,7 +2,7 @@
 
 A playable early-Philicorda study. The sound is synthesized in real time. The organ, Andaz Fuzz and Vitalis Stereo Reverb use layered Blender Cycles renders. The animated editor works without a 3D engine or external image files.
 
-![Panaphill editor](Panaphill.png)
+![Panaphill editor](https://raw.githubusercontent.com/axerdev/Panaphill/6b7eba829d0c4bc4336f828d5e81976079083c7c/Panaphill.png?fbclid=PAT01DUAWM6wlleHRuA2FlbQIxMABwZG9mAnNydGMGYXBwX2lkDzU2NzA2NzM0MzM1MjQyNwABp3hCabXYh5jrMIryZ8ySRgz9GNJQcqoVz5DhJFrvy2l65903l5YKkxRgdvls_aem_dbBH7tahEDR41wr7eoggPg)
 
 ## First session
 
