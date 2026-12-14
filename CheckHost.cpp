@@ -38,10 +38,10 @@ int main(int argc, char **argv) {
         auto patch = pan::factory(n);
         for (int i = 0; i < pan::Count; i++) {
             auto s = pan::spec[i];
-            float v = (patch[i] - s.lo) / (s.hi - s.lo);
-            if (i == pan::Time || i == pan::Predelay)
-                v = std::pow(v, std::log(.5f) / std::log((i == pan::Time ? 3.f : 210.f) / s.hi));
-            params[i]->setValueNotifyingHost(v);
+            NormalisableRange<float> range(s.lo, s.hi, s.step);
+            if (float centre = pan::skewCentre(i))
+                range.setSkewForCentre(centre);
+            params[i]->setValueNotifyingHost(range.convertTo0to1(patch[i]));
         }
     };
     assign(6);
@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
     midi.ensureSize(4096);
     double total = 0;
     float maxPeak = 0;
-    for (int n : {1, 0, 6, 9}) {
+    for (int n : {1, 0, 6, 9, 14, 15}) {
         assign(n);
         p->reset();
         MidiBuffer score;

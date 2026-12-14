@@ -6,6 +6,14 @@ The target is the early valve and neon sound. The [Dutch Philicorda archive](htt
 
 The primary technical source is [Funk-Technik 7/1964, pp. 218–220, figures 2 and 4–7](https://www.worldradiohistory.com/INTERNATIONAL/Funktechnik/60s/Funktechnik-1964-07.pdf#page=14). The block diagram, gas-diode charging circuit and synchronization explanation inform the software signal path. The [service manual index](https://www.peel.dk/Archive/Philips/) separately lists the AG7500, its /22 variant and the AG7600 amplifier. The old service scans have not been traced component by component.
 
+## Registration profiles in 0.6.0
+
+AG7400 is a compatibility name for the existing Panaphill voicing, including its five original software filter paths. The [Swiss Museum and Center for Electronic Music](https://www.smemmusic.ch/de/node/877) describes a three-stop 1961 prototype and a five-timbre production model introduced in 1963. Both software profiles share the photographed console and the saved registration so switching models preserves playing setup.
+
+AG7500 has an independent filter bank with two mellow and bright low-pass paths, a high-passed 2-foot fill, a solo formant pair and a mixture pair. The roles follow [Funkschau 1/1966](https://www.worldradiohistory.com/INTERNATIONAL/Funkschau/1966/Funkschau-1966-01.pdf#page=41). Filter frequencies, Q and mix levels are design estimates. Both banks process continuously to avoid switching transients.
+
+The modulation panel takes inspiration from [Jun-6 V section 3.2.5](https://dl.arturia.net/products/jun-6-v/manual/jun-6-v_Manual_1_6_1_EN.pdf#page=23). ADSR, dual routing, host clock and MIDI Learn are software extensions.
+
 ## From circuit to signal
 
 | Historical feature | Implementation in Engine.h and Effects.h |
@@ -33,7 +41,7 @@ The [historical chord list](https://olps.co.za/kiwix/content/wikipedia_en_all_ma
 
 ### Pedal mapping
 
-The [Cathedral operating manual, pp. 6–9](https://www.zikinf.com/manuels/electro-harmonix-cathedral-manuel-utilisateur-en-44281.pdf#page=6) and [contemporary review](https://www.ehx.com/wp-content/uploads/2020/12/vintage-guitar-cath-rev.pdf) guide the controls. Vitalis uses original algorithms. Two spring responses use dispersive networks. Hall, room and plate change path length and diffusion. Reverse uses two overlapping backwards read heads. Flerb adds opposing modulated delay taps. Echo recirculates the pre-delay and Time mixes in diffusion. Hold is a latch in this build. The 14 full presets include both pedals together with the organ settings.
+The [Cathedral operating manual, pp. 6–9](https://www.zikinf.com/manuels/electro-harmonix-cathedral-manuel-utilisateur-en-44281.pdf#page=6) and [contemporary review](https://www.ehx.com/wp-content/uploads/2020/12/vintage-guitar-cath-rev.pdf) guide the controls. Vitalis uses original algorithms. Two spring responses use dispersive networks. Hall, room and plate change path length and diffusion. Reverse uses two overlapping backwards read heads. Flerb adds opposing modulated delay taps. Echo recirculates the pre-delay and Time mixes in diffusion. The left switch engages Infinite while held. Clicking Beat latches it. The 14 full presets include both pedals together with the organ settings.
 
 ## Calibration still needed
 

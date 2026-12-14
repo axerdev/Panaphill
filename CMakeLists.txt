@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Panaphill VERSION 0.1.1 LANGUAGES C CXX)
+project(Panaphill VERSION 0.6.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -31,6 +31,18 @@ juce_add_plugin(Panaphill
     VST3_CATEGORIES Instrument Organ
     COPY_PLUGIN_AFTER_BUILD FALSE
     PRODUCT_NAME "Panaphill")
+juce_add_binary_data(PanelFont NAMESPACE PanelFont HEADER_NAME PanelFont.h SOURCES Roboto-Black.ttf)
+juce_add_binary_data(AndazArt NAMESPACE AndazArt HEADER_NAME AndazArt.h SOURCES
+    Art/Andaz/Andaz.png Art/Andaz/Pressed.png Art/Andaz/Pilot.png Art/Andaz/Fuzz.png Art/Andaz/Tone.png Art/Andaz/Level.png)
+juce_add_binary_data(VitalisArt NAMESPACE VitalisArt HEADER_NAME VitalisArt.h SOURCES
+    Art/Vitalis/Vitalis.png Art/Vitalis/VLamps.png Art/Vitalis/VPressed.png
+    Art/Vitalis/VBlend.png Art/Vitalis/VTime.png Art/Vitalis/VDamping.png
+    Art/Vitalis/VFeedback.png Art/Vitalis/VPre.png Art/Vitalis/VMode.png)
+juce_add_binary_data(ConsoleArt NAMESPACE ConsoleArt HEADER_NAME ConsoleArt.h SOURCES
+    Art/Console/Console.png Art/Console/StopsOn.png
+    Art/Console/Half0.png Art/Console/Half1.png Art/Console/Half2.png
+    Art/Console/Down0.png Art/Console/Down1.png Art/Console/Down2.png)
+target_link_libraries(Panaphill PRIVATE PanelFont AndazArt VitalisArt ConsoleArt)
 target_sources(Panaphill PRIVATE Plugin.cpp Editor.cpp)
 target_compile_definitions(Panaphill PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_REPORT_APP_USAGE=0)
@@ -40,6 +52,11 @@ enable_testing()
 add_test(NAME EngineTest COMMAND EngineTest)
 option(PANAPHILL_HOST "Build an independent VST3 load and render check" OFF)
 if(PANAPHILL_HOST)
+    add_executable(ConsoleTest ConsoleTest.cpp)
+    target_include_directories(ConsoleTest PRIVATE "$<TARGET_PROPERTY:Panaphill,INCLUDE_DIRECTORIES>")
+    target_compile_definitions(ConsoleTest PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
+    target_link_libraries(ConsoleTest PRIVATE Panaphill)
+    add_test(NAME ConsoleTest COMMAND ConsoleTest)
     juce_add_console_app(CheckHost PRODUCT_NAME "Panaphill Check")
     target_sources(CheckHost PRIVATE CheckHost.cpp)
     target_compile_definitions(CheckHost PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
