@@ -1,0 +1,70 @@
+name: Release Panaphill 1.0.0
+on:
+  push:
+    branches: [release/panaphill-1.0.0]
+permissions:
+  contents: read
+concurrency: panaphill-1.0.0
+jobs:
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash build-mac.sh
+      - run: mv build-mac/Panaphill-macOS-Universal.zip build-mac/Panaphill-1.0.0-macOS-Universal.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: build-mac/Panaphill-1.0.0-macOS-Universal.*
+          if-no-files-found: error
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build -A x64 -DPANAPHILL_HOST=ON
+      - run: cmake --build build --config Release --parallel 3 --target Panaphill_VST3 Panaphill_Standalone EngineTest CheckHost ConsoleTest
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - shell: pwsh
+        run: |
+          $bin = "build/Panaphill_artefacts/Release"
+          & build/CheckHost_artefacts/Release/CheckHost.exe "$bin/VST3/Panaphill.vst3" build/check.wav
+          if ($LASTEXITCODE) { exit 1 }
+          Invoke-WebRequest https://api.nuget.org/v3-flatcontainer/tools.innosetup/6.7.3/tools.innosetup.6.7.3.nupkg -OutFile build/compiler.zip
+          if ((Get-FileHash build/compiler.zip).Hash -ne 'f780898e402ff80612cc8d9fcb8c6e02932bd1cb4c900ffdaa31f9341cfb49f4') { throw "Inno Setup checksum mismatch" }
+          Expand-Archive build/compiler.zip build/compiler
+          & ./build/compiler/tools/ISCC.exe Panaphill.iss
+          if ($LASTEXITCODE) { exit 1 }
+          Compress-Archive -Path "$bin/VST3/Panaphill.vst3","$bin/Standalone/Panaphill.exe","Roboto-LICENSE.txt","README.md","GUIDE.md","MODEL.md","Advanced.png","Panaphill.png" -DestinationPath build/Panaphill-1.0.0-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/Panaphill-1.0.0-Windows-*
+          if-no-files-found: error
+  publish:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git archive --format=zip --prefix=Panaphill/ -o dist/Panaphill-1.0.0-Source.zip HEAD
+          cd dist
+          unzip -tq Panaphill-1.0.0-Source.zip Panaphill/Editor.cpp Panaphill/README.md Panaphill/CMakeLists.txt
+          for ext in exe pkg; do test -s Panaphill-*.$ext; done
+          test -s Panaphill-1.0.0-macOS-Universal.zip
+          test -s Panaphill-1.0.0-Windows-x64.zip
+          sha256sum Panaphill-* > SHA256SUMS.txt
+          gh release create v1.0.0 --target "$GITHUB_SHA" --title "Panaphill v1.0.0" --notes-file ../RELEASE.md --latest Panaphill-* SHA256SUMS.txt
