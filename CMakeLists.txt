@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Panaphill VERSION 0.5.0 LANGUAGES C CXX)
+project(Panaphill VERSION 0.6.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -33,7 +33,7 @@ juce_add_plugin(Panaphill
     PRODUCT_NAME "Panaphill")
 juce_add_binary_data(PanelFont NAMESPACE PanelFont HEADER_NAME PanelFont.h SOURCES Roboto-Black.ttf)
 juce_add_binary_data(AndazArt NAMESPACE AndazArt HEADER_NAME AndazArt.h SOURCES
-    Art/Andaz/Andaz.png Art/Andaz/Pilot.png Art/Andaz/Fuzz.png Art/Andaz/Tone.png Art/Andaz/Level.png)
+    Art/Andaz/Andaz.png Art/Andaz/Pressed.png Art/Andaz/Pilot.png Art/Andaz/Fuzz.png Art/Andaz/Tone.png Art/Andaz/Level.png)
 juce_add_binary_data(VitalisArt NAMESPACE VitalisArt HEADER_NAME VitalisArt.h SOURCES
     Art/Vitalis/Vitalis.png Art/Vitalis/VLamps.png Art/Vitalis/VPressed.png
     Art/Vitalis/VBlend.png Art/Vitalis/VTime.png Art/Vitalis/VDamping.png

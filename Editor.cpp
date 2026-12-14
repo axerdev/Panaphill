@@ -31,11 +31,13 @@ enum Action {
     AndazDetail,
     VitalisDetail,
     PedalPresets,
+    Advanced, Dismiss, Learn, Forget, CancelLearn,
     Ignore,
     Group,
     Choice = 130,
     ModeRow = 140,
     TagItem = 150,
+    PickOption = 160,
     Entries = 200
 };
 struct Hit {
@@ -48,6 +50,7 @@ struct Hit {
 // All open editors share one decoded set. No file I/O or image decoding during painting.
 struct AndazImages {
     Image body = ImageFileFormat::loadFrom(AndazArt::Andaz_png, AndazArt::Andaz_pngSize);
+    Image down = ImageFileFormat::loadFrom(AndazArt::Pressed_png, AndazArt::Pressed_pngSize);
     Image lit = ImageFileFormat::loadFrom(AndazArt::Pilot_png, AndazArt::Pilot_pngSize);
     Image drive = ImageFileFormat::loadFrom(AndazArt::Fuzz_png, AndazArt::Fuzz_pngSize);
     Image tone = ImageFileFormat::loadFrom(AndazArt::Tone_png, AndazArt::Tone_pngSize);
@@ -79,8 +82,13 @@ class Panel final : public AudioProcessorEditor, private Timer {
     int pressed = -1;
     double pressedAt = 0;
     bool momentary = false, beat = false;
+    bool advanced = false, midiMenu = false;
+    static constexpr float rackShift = 51;
+    int menuId = -1, pendingLearn = -1;
+    Pt menuPos;
+    double fuzzRelease = 0;
     Image pedalImage;
-    std::array<int, 4> pedalState{{-1, -1, -1, -1}};
+    std::array<int, 5> pedalState{{-1, -1, -1, -1, -1}};
     Image room;
     std::vector<Hit> hits;
     Patch values{}, baseline{};
@@ -341,6 +349,11 @@ class Panel final : public AudioProcessorEditor, private Timer {
         done();
     }
     bool shortcuts(const KeyPress &k) {
+        if (k == KeyPress::escapeKey) {
+            if (menuId >= 0) { closeMenu(); return true; }
+            if (pendingLearn >= 0) { cancelLearn(); return true; }
+            if (!overlay && advanced) { advanced=false; stage(0); return true; }
+        }
         if (!overlay)
             return false;
         repaint();
@@ -399,7 +412,22 @@ class Panel final : public AudioProcessorEditor, private Timer {
         repaint();
     }
     uint64_t displayedNotes = 0;
+    void cancelLearn() {
+        proc.learn(-1);
+        pendingLearn=-1;
+        repaint();
+    }
     void timerCallback() override {
+        if (pendingLearn >= 0 && proc.learning() < 0) {
+            int cc=proc.assignment(pendingLearn);
+            if (cc >= 0) flash(String(spec[pendingLearn].name)+"    /    MIDI CC "+String(cc));
+            pendingLearn=-1;
+            repaint();
+        }
+        if (fuzzRelease && now() >= fuzzRelease) {
+            fuzzRelease=0;
+            repaint();
+        }
         if (pressed == Tap && !momentary && now() - pressedAt >= 350 && proc.value(Freeze) < .5f) {
             momentary = true;
             proc.change(Freeze, 1);
@@ -445,6 +473,8 @@ class Panel final : public AudioProcessorEditor, private Timer {
             hit(r, id, false, option);
     }
     String readout(int id) const {
+        if (auto choices = options(id))
+            return choices[int(values[id])];
         if (id == Manual)
             return playing[int(values[id])];
         if (id == Output)
@@ -481,9 +511,12 @@ class Panel final : public AudioProcessorEditor, private Timer {
             g.setColour(accent);
             g.drawEllipse(x - r, y - r, 2 * r, 2 * r, 1.3f);
         }
-        label(g, dragId == id ? readout(id) : caption, {x - r - 16, y + r + 5, 2 * r + 32, 19}, 13.8f, text);
+        if (caption.isNotEmpty())
+            label(g, dragId == id ? readout(id) : caption, {x - r - 16, y + r + 5, 2 * r + 32, 19}, 13.8f, text);
     }
     int keyAt(Pt p) const {
+        if (menuId>=0 || (pendingLearn>=0 && R(405,535,430,40).contains(p))) return -1;
+        if (advanced && !overlay) return console.noteAt(p.translated(0,-rackShift),true);
         if (overlay != 0 && overlay != OrganDetail)
             return -1;
         return console.noteAt(p, overlay == OrganDetail);
@@ -546,7 +579,8 @@ class Panel final : public AudioProcessorEditor, private Timer {
         const auto frame = [&](int id) {
             return roundToInt(127.f * jlimit(0.f, 1.f, proc.param(id).getValue()));
         };
-        const std::array<int, 4> state{{frame(Drive), frame(Tone), frame(Level), values[FuzzOn] > .5f}};
+        const std::array<int, 5> state{{frame(Drive), frame(Tone), frame(Level), values[FuzzOn] > .5f,
+                                         pressed==FuzzOn || now()<fuzzRelease}};
         if (state == pedalState)
             return;
         pedalState = state;
@@ -558,6 +592,8 @@ class Panel final : public AudioProcessorEditor, private Timer {
         drawFrame(art->drive, state[0], 134, 100);
         drawFrame(art->tone, state[1], 362, 100);
         drawFrame(art->level, state[2], 248, 288);
+        if (state[4])
+            composite.drawImageAt(art->down,216,602);
         if (state[3]) {
             composite.drawImageAt(art->lit, 96, 632);
             glow(composite, 152, 695, 48, rgb(0xff8a30).withAlpha(.38f));
@@ -590,7 +626,6 @@ class Panel final : public AudioProcessorEditor, private Timer {
         dial(Tone, 362, 100);
         dial(Level, 248, 288);
         hit(box(102, 624, 302, 220), FuzzOn);
-        label(g, pedalState[3] ? "ON" : "BYPASS", box(205, 786, 198, 50), detail ? 18.f : 13.f, white);
         if (!detail && hover == AndazDetail && !overlay && dragId < 0) {
             rect(g, {778, 152, 96, 24}, gray(16));
             label(g, "ZOOM IN", {778, 152, 96, 24}, 13, white);
@@ -737,6 +772,170 @@ class Panel final : public AudioProcessorEditor, private Timer {
                 return true;
         return false;
     }
+    void drawAdvanced(Graphics &g) {
+        rect(g, {0, 78, W, 511}, gray(19));
+        // Align the enlarged console under the rack. Move its hit regions with the image.
+        {
+            Graphics::ScopedSaveState save(g);
+            g.reduceClipRegion(0, 309, W, 280);
+            g.addTransform(AffineTransform::translation(0, rackShift));
+            organ(g, true);
+            for (auto &h : hits)
+                h.r = h.r.translated(0, rackShift).getIntersection({0, 309, W, 280});
+        }
+        grad(g, {0, 78, W, 232}, gray(59), gray(37));
+        rect(g, {0, 307, W, 3}, gray(13));
+        divider(g, 327, 91, 201);
+        divider(g, 789, 91, 201);
+        auto heading = [&](String s, float x) {
+            label(g, s, {x, 89, 205, 24}, 16, white, Justification::centredLeft, .075f);
+        };
+        auto caption = [&](String s, float x, float y, float w) {
+            label(g, s, {x, y, w, 20}, 13, dim, Justification::centredLeft, .06f);
+        };
+        auto pickList = [&](R r, int id) {
+            plate(g, r, hover == id ? 53 : 27, 38, true);
+            label(g, readout(id), r.reduced(10, 0).withTrimmedRight(16), 15, paper,
+                  Justification::centredLeft);
+            arrow(g, r.getRight() - 15, r.getCentreY(), 0, dim, 4);
+            hit(r, id);
+        };
+        heading("REGISTRATION", 22);
+        button(g, {22, 122, 140, 34}, "AG7400   1961", Model, values[Model] < .5f, 0);
+        button(g, {164, 122, 140, 34}, "AG7500   1963", Model, values[Model] > .5f, 1);
+        caption("FOOTAGE", 22, 166, 160);
+        caption("TIMBRE", 22, 231, 110);
+        int focus = dragId >= 0 ? dragId : hover;
+        if (focus >= Vox1 && focus <= Vox5)
+            label(g, String(spec[focus].name).fromFirstOccurrenceOf("- ", false, false), {132, 230, 172, 20},
+                  14, white, Justification::centredRight);
+        constexpr const char *names[]{"I", "II", "III", "IV", "V"};
+        for (int i = 0; i < 3; ++i)
+            button(g, {22.f + 95 * i, 188, 92, 33}, String(8 >> i) + "'", Eight + i, values[Eight + i] > .5f);
+        for (int i = 0; i < 5; ++i)
+            button(g, {22.f + 57 * i, 253, 54, 35}, String("VOX ") + names[i], Vox1 + i,
+                   values[Vox1 + i] > .5f);
+
+        heading("ENVELOPE", 351);
+        if (focus >= AttackMs && focus <= ReleaseMs)
+            caption(String(spec[focus].name).toUpperCase(), 535, 91, 110);
+        button(g, {651, 88, 115, 27}, values[EnvOn] > .5f ? "AMP ADSR" : "AMP GATE", EnvOn,
+               values[EnvOn] > .5f);
+        auto scope = [&](R r, const Path &trace) {
+            plate(g, r, 22, 32, true);
+            for (int i = 1; i < 8; i++) {
+                float x = r.getX() + r.getWidth() * i / 8;
+                line(g, x, r.getY() + 2, x, r.getBottom() - 2, gray(48));
+            }
+            line(g, r.getX() + 2, r.getCentreY(), r.getRight() - 2, r.getCentreY(), gray(55));
+            g.setColour(paper);
+            g.strokePath(trace, PathStrokeType(1.7f));
+        };
+        Path env;
+        const float a = 371 + 36 * proc.param(AttackMs).getValue();
+        const float d = a + 12 + 35 * proc.param(DecayMs).getValue();
+        const float r = 509 - 35 * proc.param(ReleaseMs).getValue();
+        const float s = 199 - .61f * values[SustainPct];
+        env.startNewSubPath(359, 199);
+        env.lineTo(a, 138);
+        env.lineTo(d, s);
+        env.lineTo(r, s);
+        env.lineTo(521, 199);
+        scope({351, 125, 179, 88}, env);
+        for (auto pt : {Pt(a, 138), Pt(d, s), Pt(r, s)})
+            dot(g, pt.x, pt.y, 2.8f, white);
+        constexpr const char *stages[]{"A", "D", "S", "R"};
+        for (int i = 0; i < 4; i++) {
+            float x = 564.f + 58 * i;
+            int id = AttackMs + i;
+            label(g, stages[i], {x - 26, 119, 52, 19}, 14, dim);
+            knob(g, x, 162, 17, id, "", white, paper);
+            label(g, compactValue(id), {x - 28, 187, 56, 25}, 13, white);
+        }
+        heading("LFO 2", 813);
+        Path wave;
+        Modulation osc;
+        for (int i = 0; i <= 138; i++) {
+            osc.phase = float(i) / 139;
+            float y = 169 - 29 * osc.waveform(int(values[LfoShape]));
+            if (i == 0)
+                wave.startNewSubPath(821, y);
+            else
+                wave.lineTo(821.f + i, y);
+        }
+        scope({813, 125, 155, 88}, wave);
+        caption("RATE", 992, 118, 55);
+        knob(g, 1009, 162, 17, LfoRate, "", white, paper);
+        label(g, values[LfoSync] ? "SYNC" : compactValue(LfoRate), {970, 187, 78, 25}, 13, white);
+        pickList({1050, 125, 166, 40}, LfoShape);
+        pickList({1050, 172, 166, 41}, LfoSync);
+        auto route = [&](float x, int id, String slot) {
+            caption(slot, x, 221, 120);
+            pickList({x, 246, 139, 38}, id);
+            knob(g, x + 169, 260, 15, id + 1, "", white, paper);
+            label(g, compactValue(id + 1), {x + 139, 279, 60, 20}, 13, paper);
+        };
+        route(351, EnvDestA, "DESTINATION 1");
+        route(566, EnvDestB, "DESTINATION 2");
+        route(813, LfoDestA, "DESTINATION 1");
+        route(1024, LfoDestB, "DESTINATION 2");
+    }
+    String compactValue(int id) const {
+        float v = values[id];
+        if (id == LfoRate)
+            return String(v, 2) + " Hz";
+        if (id == SustainPct || id >= EnvAmtA)
+            return String(v, 0) + "%";
+        return v >= 1000 ? String(v * .001f, 2) + " s" : String(v, v < 10 ? 1 : 0) + " ms";
+    }
+
+    // Draw popups in plugin coordinates, so hosts that embed editors don't need a new window.
+    void drawMenu(Graphics &g) {
+        if (pendingLearn >= 0) {
+            plate(g, {405, 535, 430, 40}, 62, 35);
+            label(g, "Move a MIDI control for " + String(spec[pendingLearn].name), {413, 535, 325, 40}, 16,
+                  white);
+            button(g, {740, 539, 90, 32}, "CANCEL", CancelLearn);
+        }
+        if (menuId < 0) {
+            if (pendingLearn < 0 && (advanced || overlay) && now() < statusUntil &&
+                status.contains("MIDI CC")) {
+                plate(g, {450, 539, 340, 36}, 48, 32);
+                label(g, status, {450, 539, 340, 36}, 16, white);
+            }
+            return;
+        }
+        int cc = proc.assignment(menuId);
+        auto row = [&](int n) { return R(menuPos.x, menuPos.y + 33 * n, 207, 33); };
+        hits.clear();
+        hit({0, 0, W, H}, Dismiss);
+        if (midiMenu) {
+            plate(g, row(0), 29, 37, true);
+            label(g, String(spec[menuId].name) + (cc >= 0 ? "   /   CC " + String(cc) : ""), row(0), 15,
+                  white);
+            button(g, row(1), "MIDI LEARN", Learn);
+            button(g, row(2), "REMOVE ASSIGNMENT", Forget, false, -1, cc >= 0);
+        } else {
+            for (int i = 0; i <= int(spec[menuId].hi); i++)
+                button(g, row(i), options(menuId)[i], PickOption + i, int(values[menuId]) == i);
+        }
+    }
+    void showMenu(int id, Pt pos, bool midi) {
+        proc.learn(-1);
+        pendingLearn = -1;
+        midiMenu = midi;
+        menuId = id;
+        float height = midi ? 99 : 33 * (1 + spec[id].hi);
+        menuPos = {jlimit(4.f, W - 212.f, pos.x), jlimit(4.f, H - height - 4, pos.y)};
+        hits.clear();
+        repaint();
+    }
+    void closeMenu() {
+        menuId = -1;
+        hits.clear();
+        repaint();
+    }
+
     void bars(Graphics &g) {
         strip(g, {0, 0, W, 78});
         logo(g);
@@ -754,9 +953,10 @@ class Panel final : public AudioProcessorEditor, private Timer {
         arrow(g, 700, 38, 0, hover == Bank ? white : dim, 6);
         button(g, {787, 17, 85, 42}, "SAVE", Save);
         button(g, {875, 17, 95, 42}, "IMPORT", Import);
-        divider(g, 992, 13, 50);
-        button(g, {1016, 17, 118, 42}, "SETTINGS", Settings);
-        button(g, {1137, 17, 79, 42}, "INFO", Info);
+        divider(g, 980, 13, 50);
+        button(g, {992, 17, 98, 42}, "ADVANCED", Advanced, advanced);
+        button(g, {1093, 17, 82, 42}, "SETTINGS", Settings);
+        button(g, {1178, 17, 48, 42}, "INFO", Info);
 
         strip(g, {0, 589, W, 97});
         plate(g, {23, 612, 153, 49}, 49, 54, true);
@@ -775,14 +975,14 @@ class Panel final : public AudioProcessorEditor, private Timer {
                       : h == OrganDetail || (h >= 0 && h < Count) ? consoleHint(h)
                       : values[Output] == 2
                           ? String("Dry / spring stems    /    Pedals bypassed")
-                          : String("C2  -  C6     /     49 KEYS     /     ") + readout(Manual).toUpperCase();
+                          : String();
         if (playingKey && proc.mouseKey.load() >= 36) {
             int note = proc.mouseKey.load();
             hint = String("Key    /    ") + MidiMessage::getMidiNoteName(note, true, true, 4);
             if (note >= 36 && note < 53 && values[Manual] == 2)
                 hint += "    /    " + String(chordNames[note - 36]);
         }
-        if (overlay != OrganDetail)
+        if (overlay != OrganDetail && !advanced)
             label(g, hint, {175, 536, 890, 32}, 16, paper, Justification::centred, .045f);
         plate(g, {425, 622, 500, 42}, 34, 39, true);
         for (int i = 0; i < 2; ++i) {
@@ -959,11 +1159,11 @@ class Panel final : public AudioProcessorEditor, private Timer {
         label(g, overlay == Info ? "Panaphill   /   " JucePlugin_VersionString : "Instrument settings",
               {343, 163, 509, 44}, 26, white, Justification::centredLeft);
         if (overlay == Info) {
-            StringArray lines{"Click the wooden lid to zoom. Upper stops off, lower stops on.",
+            StringArray lines{"Advanced opens model, stops, ADSR and LFO 2. Click the lid to zoom.",
                               "Play MIDI 36-84 or drag across the keys. CC11 controls swell.",
                               "CC1 adds vibrato. CC64 sustains. Pitch bend spans two semitones.",
                               "Split and Chords use the lowest 17 keys. Vox 3 has its own 2' feed.",
-                              "Drag knobs vertically. Shift is fine adjustment. Double-click resets.",
+                              "Right-click a knob for MIDI Learn. Shift-drag for precision.",
                               "Tap twice for pre-delay. Hold for Infinite or click Beat to latch.",
                               "Dry L / Spring R prints separate stems and bypasses both pedals.",
                               "Save creates a .panaphill file. Open your bank from the preset name."};
@@ -1044,6 +1244,18 @@ class Panel final : public AudioProcessorEditor, private Timer {
     }
     void action(Hit h, bool eagerClose) {
         int id = h.id;
+        if (menuId>=0) {
+            if (id == Learn) {
+                pendingLearn=menuId;
+                proc.learn(menuId);
+            } else if (id == Forget) {
+                proc.unassign(menuId);
+            } else if (id>=PickOption && id<PickOption+7 && !midiMenu) {
+                proc.change(menuId,float(id-PickOption));
+            }
+            closeMenu();
+            return;
+        }
         if (id >= Entries) {
             int i = (id - Entries) / 2;
             if (i < int(library.size())) {
@@ -1080,6 +1292,13 @@ class Panel final : public AudioProcessorEditor, private Timer {
             return;
         }
         switch (id) {
+        case Advanced:
+            advanced=!advanced;
+            stage(0);
+            break;
+        case CancelLearn:
+            cancelLearn();
+            break;
         case Prev:
         case Next:
             advance(id == Next ? 1 : -1);
@@ -1133,6 +1352,7 @@ class Panel final : public AudioProcessorEditor, private Timer {
             done();
             break;
         case Panic:
+            cancelLearn();
             proc.mouseKey = -1;
             proc.panic = true;
             proc.change(Freeze, 0);
@@ -1179,6 +1399,7 @@ class Panel final : public AudioProcessorEditor, private Timer {
         startTimerHz(60);
     }
     ~Panel() override {
+        proc.learn(-1);
         endDrag();
         proc.mouseKey = -1;
     }
@@ -1197,8 +1418,12 @@ class Panel final : public AudioProcessorEditor, private Timer {
         drawnName = proc.name();
         hits.clear();
         console.update(values);
-        organ(g,false);
-        pedals(g);
+        if (advanced && overlay != OrganDetail)
+            drawAdvanced(g);
+        else {
+            organ(g,false);
+            pedals(g);
+        }
         bars(g);
         switch (overlay) {
         case OrganDetail:
@@ -1226,6 +1451,7 @@ class Panel final : public AudioProcessorEditor, private Timer {
             modal(g);
             break;
         }
+        drawMenu(g);
     }
     void mouseMove(const MouseEvent &e) override {
         auto pos = pt(e);
@@ -1245,6 +1471,21 @@ class Panel final : public AudioProcessorEditor, private Timer {
     void mouseDown(const MouseEvent &e) override {
         auto pos = pt(e);
         auto h = at(pos);
+        if (e.mods.isPopupMenu()) {
+            if (h.knob)
+                showMenu(h.id, pos, true);
+            else if (menuId >= 0)
+                closeMenu();
+            return;
+        }
+        if (menuId >= 0) {
+            action(h, false);
+            return;
+        }
+        if (h.id >= 0 && h.id < Count && options(h.id) && h.id != Model) {
+            showMenu(h.id, h.r.getBottomLeft(), false);
+            return;
+        }
         if (const int note = keyAt(pos); note >= 0) {
             playingKey = true;
             proc.mouseKey = note;
@@ -1256,11 +1497,13 @@ class Panel final : public AudioProcessorEditor, private Timer {
             if (diff < 0 || diff > page * rowHeight - 4 - scrollTravel)
                 scroll = jlimit(0, n, scroll + (diff < 0 ? -page : page));
             scrollStart = scroll;
-        } else if (h.id == Tap || h.id == SpaceOn) {
+        } else if (h.id == Tap || h.id == SpaceOn || h.id == FuzzOn) {
             pressed = h.id;
             pressedAt = now();
-            if (pressed == SpaceOn)
-                proc.change(SpaceOn, float(proc.value(SpaceOn) < .5f));
+            if (pressed == FuzzOn)
+                fuzzRelease = pressedAt + 95;
+            if (pressed != Tap)
+                proc.change(pressed, float(proc.value(pressed) < .5f));
         } else if (h.knob) {
             if (e.getNumberOfClicks() > 1 && h.id != Manual && h.id != Output) {
                 proc.change(h.id, spec[h.id].init);
@@ -1282,9 +1525,15 @@ class Panel final : public AudioProcessorEditor, private Timer {
             field.grabKeyboardFocus();
         repaint();
     }
+    void enableContour(int id) {
+        if (id >= AttackMs && id <= ReleaseMs && proc.value(EnvOn) < .5f)
+            proc.change(EnvOn,1);
+        if (id==LfoRate && proc.value(LfoSync)>0) proc.change(LfoSync,0);
+    }
     void mouseWheelMove(const MouseEvent &e, const MouseWheelDetails &wheel) override {
         const auto h = at(pt(e));
         if (h.knob && h.id != Master && wheel.deltaY != 0 && dragId < 0) {
+            enableContour(h.id);
             auto &param = proc.param(h.id);
             float step = h.id == Mode                         ? 1.f / 7
                          : (h.id == Manual || h.id == Output) ? .5f
@@ -1312,6 +1561,7 @@ class Panel final : public AudioProcessorEditor, private Timer {
                 0, n, scrollStart + roundToInt(e.getDistanceFromDragStartY() * n / (zoom() * scrollTravel)));
             repaint();
         } else if (dragId >= 0 && dragId < Count) {
+            enableContour(dragId);
             float v = dragId == Master ? startVal + e.getDistanceFromDragStartX() /
                                                         (zoom() * (e.mods.isShiftDown() ? 1600.f : 216.f))
                                        : startVal - e.getDistanceFromDragStartY() /

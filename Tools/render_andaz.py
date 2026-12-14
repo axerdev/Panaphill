@@ -56,9 +56,9 @@ cylinder(0,y,.56,7.5,.75,steel,.24)
 cylinder(0,y,1.31,7.2,2.4,steel,.27,6)
 cylinder(0,y,3.71,5.25,.78,satin,.2)
 cylinder(0,y,4.49,4.8,.3,seal,.11)
-cylinder(0,y,4.79,4.25,2.6,steel,.2)
-cylinder(0,y,7.39,5.25,2.65,steel,.65)
-cylinder(0,y,10.03,4.4,.15,satin,.065)
+stem = cylinder(0,y,4.79,4.25,2.6,steel,.2)
+cap = cylinder(0,y,7.39,5.25,2.65,steel,.65)
+face = cylinder(0,y,10.03,4.4,.15,satin,.065)
 cylinder(-19,y,0,3.15,.85,steel,.2)
 cylinder(-19,y,.84,2.66,.34,seal,.1)
 lens = metal("Amber pilot", (.18,.028,.002), .24,.21)
@@ -101,6 +101,12 @@ def render(name, samples, box=None):
     bpy.ops.render.render(write_still=True)
 
 render('base',48)
+# The cap descends into the fixed bezel. Render the changed reflections and shadow too.
+for part in (stem, cap, face):
+    part.location.z -= 2.45
+render('pressed',48,(216,602,176,178))
+for part in (stem, cap, face):
+    part.location.z += 2.45
 bsdf = lens.node_tree.nodes.get('Principled BSDF')
 bsdf.inputs['Emission Color'].default_value = (1,.15,.008,1)
 bsdf.inputs['Emission Strength'].default_value = 15

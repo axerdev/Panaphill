@@ -5,6 +5,10 @@
 class Panaphill final : public juce::AudioProcessor {
     pan::Engine engine;
     std::array<juce::RangedAudioParameter *, pan::Count> params{};
+    // Indexed by controller number. Learn is consumed by the next eligible CC.
+    std::array<std::atomic<int>, 120> ccTarget{};
+    std::atomic<int> learnTarget{-1};
+    void controller(int cc, int value);
     int mouseWas = -1;
     uint64_t midiHeld = 0;
     juce::String patchName = pan::presets[0];
@@ -18,6 +22,20 @@ class Panaphill final : public juce::AudioProcessor {
     std::atomic<int> mouseKey{-1};
     std::atomic<bool> panic{false};
     Panaphill();
+    int learning() const { return learnTarget.load(); }
+    void learn(int id) { learnTarget.store(id >= 0 && id < pan::Count ? id : -1); }
+    int assignment(int id) const {
+        for (int cc = 0; cc < int(ccTarget.size()); ++cc)
+            if (ccTarget[cc].load() == id)
+                return cc;
+        return -1;
+    }
+    void unassign(int id) {
+        for (auto &slot : ccTarget) {
+            int expected = id;
+            slot.compare_exchange_strong(expected, -1);
+        }
+    }
     const juce::String getName() const override { return "Panaphill"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }

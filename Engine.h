@@ -1,5 +1,5 @@
 #pragma once
-#include "Effects.h"
+#include "Modulation.h"
 #include <cstdint>
 namespace pan {
 struct Filter {
@@ -31,15 +31,19 @@ class Engine {
     double ph[12]{}, step[12]{};
     float drift[12]{}, lfo = 0, bend = 0, wheel = 0, pedal = 1, expr = 1;
     struct Key {
-        bool down = false, sustain = false;
+        bool down = false, sustain = false, listed = false;
+        Contour adsr;
         float envelope = 0;
     };
     Key keys[49]{};
+    Modulation mod;
+    float bpm = 120, contourPeak = 0;
     bool sustain = false;
     int live[49]{}, nLive = 0;
     float attack = 0, release = 0, slew = 0, clickFade = 0, click = 0, air = 0;
     uint32_t random = 1;
     Filter v1, v2, v3, v4a, v4b, v5a, v5b, bass;
+    Filter covered, bright, fill, soloA, soloB, mixA, mixB;
     LP high, dc, noise;
     SpringTank tank;
     Andaz fuzz;
@@ -95,6 +99,14 @@ class Engine {
         v4b.init(1260, 2.55f, sr);
         v5a.init(2350, 1.8f, sr);
         v5b.init(3580, 1.6f, sr);
+        // Alternative AG7500 tone filters. Frequencies are listening choices.
+        covered.init(445, .86f, sr);
+        bright.init(2150, .76f, sr);
+        fill.init(1960, .77f, sr);
+        soloA.init(660, 2.45f, sr);
+        soloB.init(1410, 2.8f, sr);
+        mixA.init(1970, 2.05f, sr);
+        mixB.init(3350, 1.65f, sr);
         bass.init(575, .72f, sr);
         tank.init(sr);
         fuzz.init(sr);
@@ -111,16 +123,20 @@ class Engine {
     void reset() {
         for (auto &k : keys)
             k = {};
+        mod = {};
+        contourPeak = 0;
         nLive = clock = 0;
         click = 0;
         sustain = false;
         high = dc = noise = {};
-        for (auto *f : {&v1, &v2, &v3, &v4a, &v4b, &v5a, &v5b, &bass})
+        for (auto *f : {&v1, &v2, &v3, &v4a, &v4b, &v5a, &v5b, &bass, &covered, &bright, &fill, &soloA,
+                        &soloB, &mixA, &mixB})
             f->reset();
         tank.clear();
         space.clear();
         fuzz.init(sr);
     }
+    void tempo(double rate) { bpm = std::isfinite(rate) && rate > 0 ? float(std::min(rate, 999.0)) : 120.f; }
     void setPatch(const Patch &next) {
         target = next;
         trimTarget = target[OrganPower] < .5f || target[Master] <= -59.99f ? 0 : db(target[Master]);
@@ -132,8 +148,11 @@ class Engine {
             return;
         auto &k = keys[midi - 36];
         if (on) {
-            if (!k.down && !k.sustain && k.envelope == 0 && nLive < 49)
+            if (!k.listed) {
                 live[nLive++] = midi - 36;
+                k.listed = true;
+            }
+            k.adsr.enter(Contour::rising);
             k.down = true;
             k.sustain = false;
             edge();
@@ -191,7 +210,10 @@ class Engine {
         lfo += p[Rate] / sr;
         if (lfo >= 1)
             lfo -= 1;
-        float cents = p[Tune] + bend + (p[Vibrato] * p[Depth] + wheel * 26) * std::sin(tau * lfo);
+        mod.advance(p, target, contourPeak, sr, bpm, 2 * slew);
+        contourPeak = 0;
+        float cents =
+            p[Tune] + 100 * mod.pitch + bend + (p[Vibrato] * p[Depth] + wheel * 26) * std::sin(tau * lfo);
         float speed = std::exp2(cents / 1200);
         for (int i = 0; i < 12; i++) {
             ph[i] += step[i] * (speed + drift[i]);
@@ -213,13 +235,17 @@ class Engine {
                 k.envelope += attack * (1 - k.envelope);
             else
                 k.envelope *= 1 - release;
-            if (k.envelope < .00001f) {
-                k.envelope = 0;
+            float env = k.adsr.advance(k.down || k.sustain, 1000.f / sr, p);
+            contourPeak = std::max(contourPeak, env);
+            if (!k.down && !k.sustain && k.envelope < .00001f &&
+                (env == 0 ||
+                 (p[EnvOn] < .00001f && std::abs(p[EnvAmtA]) < .00001f && std::abs(p[EnvAmtB]) < .00001f))) {
+                k = {};
                 live[j] = live[--nLive];
                 continue;
             }
             ++j;
-            float v = k.envelope;
+            float v = k.envelope + p[EnvOn] * (env - k.envelope);
             if (manual && i < 17) {
                 if (manual == 1)
                     low += v * (tap(i + 12, speed) + .48f * tap(i + 24, speed));
@@ -239,6 +265,13 @@ class Engine {
         reg += (v4a.run(bus).bp * .43f + v4b.run(bus).bp * .31f + bus * .08f) * p[Vox4];
         reg += (v5a.run(bus).bp * .56f + v5b.run(bus).bp * .65f + bus * .12f) * p[Vox5];
         float voices = p[Vox1] + p[Vox2] + p[Vox3] + p[Vox4] + p[Vox5];
+        // Keep both banks warm for click-free changes during sustained chords.
+        float altBus = e * p[Eight] + .78f * f * p[Four] + .55f * t * p[Two];
+        float alt = covered.run(altBus).lo * p[Vox1] + bright.run(altBus).lo * .78f * p[Vox2];
+        alt += fill.run(t).hi * p[Vox3] * .56f;
+        alt += (soloA.run(altBus).bp * .35f + soloB.run(altBus).bp * .34f + altBus * .06f) * p[Vox4];
+        alt += (mixA.run(altBus).bp * .47f + mixB.run(altBus).bp * .63f + altBus * .16f) * p[Vox5];
+        reg += (alt - reg) * p[Model];
         reg /= 1 + .37f * std::max(0.f, voices - 1.f);
         float left = bass.run(low).lo;
         float mix =
@@ -248,11 +281,16 @@ class Engine {
         float contact = click * (float(int(random >> 16) - 32768) / 32768.f);
         click *= clickFade;
         float gate = std::min(1.f, voices) * std::min(1.f, p[Eight] + p[Four] + p[Two] + p[Vox3]);
-        mix += (contact - noise.run(contact, noiseRate)) * p[Contact] * .004f * (manual ? 1 : gate);
-        float x = high.run(mix, air) * .202f;
+        mix += (contact - noise.run(contact, noiseRate)) * (1 - p[EnvOn]) * p[Contact] * .004f *
+               (manual ? 1 : gate);
+        float cutoff = std::abs(mod.tone) < .00001f
+                           ? air
+                           : coeff(std::clamp(7600.f * std::exp2(4 * mod.tone), 45.f, .46f * sr), sr);
+        float x = high.run(mix, cutoff) * .202f;
         x = .84f * (std::tanh(x + .09f) - .089757785f);
         x = (x - dc.run(x, dcRate)) * expr * (p[Expression] * .01f);
-        float wet = tank.tick(x) * p[Spring] * .014f * p[Reverbeo];
+        x *= std::clamp(1.f + mod.level, 0.f, 2.f);
+        float wet = tank.tick(x) * std::clamp(p[Spring] + 100 * mod.spring, 0.f, 100.f) * .014f * p[Reverbeo];
         float dry = x + wet;
         float mono = dry + p[FuzzOn] * (fuzz.tick(dry) - dry);
         Stereo tail = space.tick(mono * p[SpaceOn], target[Freeze] > .5f && target[SpaceOn] > .5f);

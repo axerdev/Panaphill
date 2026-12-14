@@ -1,4 +1,4 @@
-# Panaphill 0.5.0 preview
+# Panaphill 0.6.0 preview
 
 A playable early-Philicorda study. The sound is synthesized in real time. The organ, Andaz Fuzz and Vitalis Stereo Reverb use layered Blender Cycles renders. The animated editor works without a 3D engine or external image files.
 
@@ -15,6 +15,24 @@ A playable early-Philicorda study. The sound is synthesized in real time. The or
 ## Panel
 
 The instrument and pedals use their own colors. The preset and output strips, menus and dialogs use grayscale except for the stereo meter. Its green segments turn to yellow at -12 dBFS and red at -3 dBFS. Drag knobs vertically and drag the master fader horizontally. Shift-drag for precision or double-click to reset. The meters show stereo output peaks in dBFS.
+
+### Advanced
+
+Click **Advanced** to bring up the registration and modulation panel. You can play the enlarged keyboard while editing. Click Advanced again to return to the pedals.
+
+![Clockwork Pipes in the Advanced view](Advanced.png)
+
+- **AG7400** keeps the original Panaphill sound for existing projects. **AG7500** crossfades to a separate five-filter registration with brighter upper couplers. The same 8', 4', 2' and Vox I–V controls work on both panels. Vox III draws its own 2' signal. See [model notes](MODEL.md) for historical limits.
+- **Amp Gate** uses the original organ contacts. Turn an envelope knob or select **Amp ADSR** to shape each key separately. A controls attack, D decay, S sustain level and R release. Sustain pedal holds the envelope until pedal-up. The extra envelope destinations follow the strongest key envelope even in Gate mode.
+- **LFO 2** runs independently of the original vibrato. Choose a waveform and Free for Hz or a beat division to follow host tempo. 1/8 T means eighth-note triplets. The fallback tempo is 120 BPM. Turning Rate returns to Free.
+- **Destinations** let each source control two of Level, Tone, Pitch and Spring. Choose a target and turn its amount knob away from zero. Negative values reverse the effect. Pitch spans one semitone per route at full depth. Enable Reverbeo to hear Spring. Double-click an amount to reset it.
+- Try **Slow Glass** for a soft attack or **Clockwork Pipes** for a pulsing eighth-note rhythm.
+
+### MIDI Learn
+
+Right-click a knob or master fader, choose **MIDI LEARN**, then move a hardware controller. Right-click again to see its CC or choose **REMOVE ASSIGNMENT**. Cancel stops listening. A controller moves one parameter at a time on any MIDI channel. A new assignment replaces the previous one. CC64 and CC120–127 stay reserved. Learning CC1 or CC11 overrides its usual function until removed. For the physical Selector dial, the two halves of the CC range select stereo and mono.
+
+Mappings belong to the plugin instance and are restored with the DAW project. Sound presets store the model and modulation settings separately so selecting another preset leaves your mappings intact. The host must pass MIDI CC messages to the instrument.
 
 ### Panaphill keyboard
 
@@ -36,14 +54,14 @@ blender --background --factory-startup --disable-autoexec Philicorda-Phuliups.bl
 
 Click the painted logo to zoom in. Click outside the pedal, click the X or press Escape to return. The amber lamp lights when the effect is enabled. Both views use the same automatable parameters. Dry / Spring routing bypasses the pedals.
 
-The five PNGs in `Art/Andaz` are embedded at build time. To regenerate from the original artist-supplied model, use Blender 5.2 and Python with Pillow. Use a fresh scratch directory when changing the model, camera or lights. Completed frames are reused when resuming the same render.
+The six PNGs in `Art/Andaz` are embedded at build time. To regenerate from the original artist-supplied model, use Blender 5.2 and Python with Pillow. Use a fresh scratch directory when changing the model, camera or lights. Completed frames are reused when resuming the same render.
 
 ```sh
 blender --background --factory-startup --disable-autoexec Andaz-Fuzz.blend --threads 6 --python-exit-code 1 --python Tools/render_andaz.py -- build-art
 python Tools/pack_andaz.py build-art
 ```
 
-The render script adds the footswitch and lamp in memory. It does not save the Blender scene. Each dial has 128 separate views in a 16 by 8 sheet. The original model is not required to compile or run the plug-in.
+The render script adds the footswitch and lamp in memory. The pressed plate captures the cap travelling 2.45 mm into its bezel. The lamp indicates whether the pedal is engaged. It does not save the Blender scene. Each dial has 128 separate views in a 16 by 8 sheet. The original model is not required to compile or run the plug-in.
 
 ### Vitalis Stereo Reverb
 
@@ -64,7 +82,7 @@ python Tools/pack_vitalis.py build-vitalis
 
 ### Preset browser
 
-Click the preset name. Type to filter by name, manual, enabled effects or Vitalis mode. Use the up and down arrows to audition, Enter to load and close, or Escape to close. Click once to audition, twice to load and close. Click Tags to select a category. Click a star to mark a favorite and Favorites to filter the list. The toolbar arrows step through all 14 factory sounds and the user bank.
+Click the preset name. Type to filter by name, manual, enabled effects or Vitalis mode. Use the up and down arrows to audition, Enter to load and close, or Escape to close. Click once to audition, twice to load and close. Click Tags to select a category. Click a star to mark a favorite and Favorites to filter the list. The toolbar arrows step through all 16 factory sounds and the user bank.
 
 Save writes a portable `.panaphill` file to the user bank. Enter a new name to save a copy. Factory sounds stay intact. Import copies external files to the bank. Use the three dots to open the preset folder for sharing. Rename and Delete apply to user files only. Deletion requires confirmation and moves the file to the trash. Your host stores the sound in the project independently of the files.
 
@@ -97,7 +115,7 @@ ctest --test-dir build -C Release --output-on-failure
 .\build\CheckHost_artefacts\Release\CheckHost.exe build\Panaphill_artefacts\Release\VST3\Panaphill.vst3 audition.wav
 ```
 
-ConsoleTest exercises mouse and MIDI input, zoom, state and automation in the editor. CheckHost expects a new output file. It instantiates the compiled instrument, checks parameter names and state recall, then renders four registrations as a 48 kHz stereo WAV.
+ConsoleTest exercises mouse and MIDI input, zoom, state and automation in the editor. CheckHost expects a new output file. It instantiates the compiled instrument, checks parameter names and state recall, then renders six registrations as a 48 kHz stereo WAV.
 
 ### macOS with Xcode tools and CMake
 

@@ -23,10 +23,11 @@ int main() {
         return Point<float>((zoom ? 620.f : 365.f) + (x - 1152) * k, (zoom ? 337.f : 350.f) + (y - 432) * k) *
                scale;
     };
-    auto mouse = [&](Point<float> pt, Point<float> start, int count = 1) {
+    auto mouse = [&](Point<float> pt, Point<float> start, int count = 1, bool popup = false) {
         auto t = juce::Time::getCurrentTime();
-        return MouseEvent(Desktop::getInstance().getMainMouseSource(), pt, ModifierKeys::leftButtonModifier,
-                          1, 0, 0, 0, 0, editor.get(), editor.get(), t, start, t, count, pt != start);
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), pt,
+                          popup ? ModifierKeys::rightButtonModifier : ModifierKeys::leftButtonModifier, 1, 0,
+                          0, 0, 0, editor.get(), editor.get(), t, start, t, count, pt != start);
     };
     auto touch = [&](float x, float y, float drag = 0, int clicks = 1) {
         auto a = point(x, y), z = a.translated(0, scale * drag);
@@ -190,5 +191,106 @@ int main() {
     process();
     VERIFY(!p.held.load() && !p.notes.load() && !p.attacks.load());
     std::cout << "MIDI, sustain, short notes, power mute, legacy preset and panic passed" << std::endl;
+    editor->keyPressed(KeyPress(KeyPress::escapeKey));
+    p.load(defaults(), "First Light", true);
+    for (int id = Model; id < Count; ++id)
+        xml->removeAttribute(spec[id].id);
+    VERIFY(Panaphill::decode(xml.get(), legacy));
+    for (int id = Model; id < Count; ++id)
+        VERIFY(legacy[id] == spec[id].init);
+    auto ui = [&](float x, float y, bool popup = false) {
+        auto pt = Point<float>(x, y) * scale;
+        auto event = mouse(pt, pt, 1, popup);
+        editor->mouseDown(event);
+        editor->mouseUp(event);
+        snap();
+    };
+    for (float k : {.7f, 1.6f, 1.f}) {
+        scale = k;
+        editor->setSize(roundToInt(k * 1240), roundToInt(k * 686));
+        snap();
+        ui(1040, 37);
+        ui(220, 137);
+        VERIFY(p.value(Model) == 1);
+        for (int i = 0; i < 8; i++) {
+            int id = Eight + i;
+            float before = p.value(id);
+            ui(i < 3 ? 55.f + 95 * i : 44.f + 57 * (i - 3), i < 3 ? 205.f : 270.f);
+            VERIFY(p.value(id) != before);
+        }
+        ui(721, 102);
+        VERIFY(p.value(EnvOn) == 1);
+        ui(378, 263);
+        ui(397, 400);
+        VERIFY(p.value(EnvDestA) == 3);
+        ui(1120, 192);
+        ui(1120, 327);
+        VERIFY(p.value(LfoSync) == 3);
+        auto mid = Point<float>(620, 495) * k;
+        editor->mouseDown(mouse(mid, mid));
+        VERIFY(p.mouseKey.load() == 60);
+        editor->mouseUp(mouse(mid, mid));
+        ui(1040, 37);
+        p.load(defaults(), "First Light", true);
+        snap();
+    }
+    auto cc = [&](int num, int value) {
+        midi.addEvent(MidiMessage::controllerEvent(1, num, value), 117);
+        process();
+    };
+    ui(785, 244, true);
+    ui(817, 295);
+    VERIFY(p.learning() == Drive);
+    cc(64, 127);
+    VERIFY(p.learning() == Drive);
+    cc(64, 0);
+    cc(74, 127);
+    VERIFY(p.assignment(Drive) == 74 && p.value(Drive) == 100);
+    timer();
+    cc(74, 0);
+    VERIFY(p.value(Drive) == 0);
+    p.load(factory(3), presets[3], true);
+    VERIFY(p.assignment(Drive) == 74);
+    p.change(Model, 1);
+    p.change(EnvAmtA, -31);
+    p.change(LfoSync, 3);
+    p.change(LfoDestB, 4);
+    MemoryBlock state;
+    p.getStateInformation(state);
+    p.unassign(Drive);
+    p.load(defaults(), "First Light", true);
+    p.setStateInformation(state.getData(), int(state.getSize()));
+    VERIFY(p.assignment(Drive) == 74 && p.value(Model) == 1 && p.value(LfoDestB) == 4);
+    VERIFY(std::abs(p.value(EnvAmtA) + 31) < .01f && p.value(LfoSync) == 3);
+    cc(74, 127);
+    VERIFY(p.value(Drive) == 100);
+    ui(785, 244, true);
+    ui(820, 325);
+    VERIFY(p.assignment(Drive) == -1);
+    cc(74, 0);
+    VERIFY(p.value(Drive) == 100);
+    p.learn(Blend);
+    cc(21, 127);
+    p.learn(Tone);
+    cc(21, 0);
+    VERIFY(p.assignment(Blend) == -1 && p.value(Tone) == 0 && p.assignment(Tone) == 21);
+    p.load(defaults(), "First Light", true);
+    for (bool detail : {false, true}) {
+        if (detail)
+            ui(826, 395);
+        auto pt = detail ? Point<float>(620, 495) : Point<float>(826, 434);
+        auto ev = mouse(pt, pt);
+        auto up = snap();
+        editor->mouseDown(ev);
+        auto pushed = snap();
+        editor->mouseUp(ev);
+        Thread::sleep(110);
+        auto latched = snap();
+        auto region = detail ? Rectangle<int>(598, 469, 45, 43) : Rectangle<int>(813, 422, 24, 24);
+        VERIFY(differs(up, pushed, region) && differs(pushed, latched, region) &&
+               !differs(up, latched, region));
+        VERIFY(p.value(FuzzOn) == (detail ? 0 : 1));
+    }
+    std::cout << "Advanced controls, legacy presets, CC learn / remove / restore, footswitch passed\n";
     return 0;
 }

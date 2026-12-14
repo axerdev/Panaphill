@@ -36,6 +36,7 @@ def soften(image, inner, blur):
     return image
 
 soften(lamp,(16,18,96,110),6).save(dest/'Pilot.png')
+soften(load('pressed',(176,178)),(10,10,166,168),3).save(dest/'Pressed.png')
 tiles = [('Fuzz',134,100),('Tone',362,100),('Level',248,288)]
 sheets = [Image.new("RGB",(112*16,144*8)) for _ in tiles]
 for index in range(128):
