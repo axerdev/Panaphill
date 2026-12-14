@@ -20,7 +20,7 @@ for bundle in AU/Panaphill.component VST3/Panaphill.vst3 Standalone/Panaphill.ap
     codesign --force --sign - --timestamp=none "$target"
     codesign --verify --strict "$target"
 done
-cp README.md MODEL.md Roboto-LICENSE.txt Panaphill.png "$out/"
+cp README.md GUIDE.md MODEL.md Advanced.png Roboto-LICENSE.txt Panaphill.png "$out/"
 ditto -c -k --sequesterRsrc "$out" build-mac/Panaphill-macOS-Universal.zip
 echo "Universal build available in build-mac/Panaphill-macOS-Universal.zip"
 # An isolated runner has no existing copy of the component. Never install
@@ -42,3 +42,18 @@ if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
         [[ "$ok" == true ]] || exit 1
     done
 fi
+
+# Stage only the signed bundles. Never copy into the local system during packaging.
+stage=$(mktemp -d "$PWD/build-mac/installer.XXXXXX")
+plugins="$stage/Library/Audio/Plug-Ins"
+mkdir -p "$stage/Applications" "$plugins/Components" "$plugins/VST3" "$stage/Library/Application Support/Panaphill"
+ditto "$out/Panaphill.app" "$stage/Applications/Panaphill.app"
+ditto "$out/Panaphill.component" "$plugins/Components/Panaphill.component"
+ditto "$out/Panaphill.vst3" "$plugins/VST3/Panaphill.vst3"
+cp Roboto-LICENSE.txt "$stage/Library/Application Support/Panaphill/"
+pkg=build-mac/Panaphill-1.0.0-macOS-Universal.pkg
+pkgbuild --root "$stage" --install-location / --identifier audio.panaphill.installer --version 1.0.0 "$pkg"
+pkgutil --payload-files "$pkg" > build-mac/contents.txt
+for ext in app component vst3; do
+    grep -F "Panaphill.$ext/Contents/MacOS/Panaphill" build-mac/contents.txt
+done

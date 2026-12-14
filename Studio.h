@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PanelFont.h"
+#include "ConsoleArt.h"
 namespace studio {
 using namespace juce;
 using R = Rectangle<float>;
@@ -73,40 +74,10 @@ inline void screw(Graphics &g, float x, float y) {
     line(g, x - 2, y + 1, x + 2, y - 1, rgb(0x443832), 1.2f);
 }
 inline void studioRoom(Graphics &g) {
-    grad(g, {0, 0, 1240, 690}, rgb(0x100f10), rgb(0x644232));
-    for (int i = 0; i < 42; i++) {
-        float x = i * 31.f;
-        grad(g, {x, 73, 28, 338}, rgb(0x382820), rgb(0x1b1716), 0, true);
-        line(g, x + 1, 78, x + 1, 396, rgb(0x4c382a));
-    }
-    for (float x : {75.f, 937.f}) {
-        grad(g, {x, 95, 230, 260}, rgb(0x211c19), rgb(0x060707), 18);
-        for (int i = 0; i < 2; ++i) {
-            float y = 145.f + i * 120, r = 42.f + i * 36;
-            dot(g, x + 115, y, r, rgb(0x423930));
-            dot(g, x + 115, y, r - 3, rgb(0x131213));
-            glow(g, x + 115, y, r - 5, rgb(0x554435));
-            dot(g, x + 115, y, r * .36f, rgb(0x110f0d));
-        }
-    }
-    rect(g, {337, 79, 505, 235}, rgb(0x0e0e0e), 12);
-    grad(g, {345, 85, 489, 215}, rgb(0x332820), rgb(0x191715), 9);
-    for (int i = 0; i < 8; i++) {
-        float x = 365.f + 62 * i;
-        glow(g, x, 110, 24, rgb(0xffac60).withAlpha(.28f));
-        dot(g, x, 110, 3.5f, rgb(0xf6c385).withAlpha(.7f));
-    }
-    glow(g, 418, 34, 296, rgb(0xffab5d).withAlpha(.22f));
-    glow(g, 1225, 116, 256, rgb(0xc782ff).withAlpha(.19f));
-    grad(g, {0, 317, 1240, 300}, rgb(0x483126), rgb(0x261e1b));
-    Random rng(6543);
-    for (int i = 0; i < 500; i++) {
-        float y = 319 + 278 * rng.nextFloat(), x = 1240 * rng.nextFloat();
-        line(g, x, y, x + 15 + 200 * rng.nextFloat(), y - .5f, cream.withAlpha(.032f));
-    }
-    for (int i = -5; i < 7; i++)
-        line(g, 620 + i * 150.f, 317, 620 + i * 228.f, 597, rgb(0x130f10).withAlpha(.43f), 2);
-    glow(g, 313, 365, 333, rgb(0xc88549).withAlpha(.35f));
+    // Keep the studio floor anchored to the meter strip and crop excess ceiling.
+    auto stage = ImageFileFormat::loadFrom(ConsoleArt::Spotlight_png, ConsoleArt::Spotlight_pngSize);
+    g.setImageResamplingQuality(Graphics::highResamplingQuality);
+    g.drawImage(stage, R(0, 78, 1240, 511), RectanglePlacement::fillDestination | RectanglePlacement::yBottom | RectanglePlacement::xMid);
     // Short patch cables and moulded jack boots.
     for (float x : {723.f, 921.f, 1234.f}) {
         Path cable;
@@ -142,10 +113,6 @@ inline void studioRoom(Graphics &g) {
     shade(g, {31, 327, 669, 145}, 9);
     for (float x : {67.f, 617.f})
         rect(g, {x, 470, 48, 9}, rgb(0x0a0909), 3);
-    for (int i = 0; i < 18000; i++) {
-        float x = rng.nextFloat() * 1240, y = 78 + rng.nextFloat() * 508;
-        rect(g, {x, y, 1, 1}, (i % 2 ? Colours::black : Colours::white).withAlpha(.046f));
-    }
 }
 
 // The outer lip, bevel and recessed fields use integer coordinates at 100%.
@@ -180,16 +147,55 @@ inline void cross(Graphics &g, Pt pos, C c) {
     for (float dy : {-6.f, 6.f})
         line(g, pos.x - 6, pos.y - dy, pos.x + 6, pos.y + dy, c, 2.7f);
 }
-inline void logo(Graphics &g) {
-    // Negative-space sharps cut through the white keys.
-    for (int i = 0; i < 5; ++i) {
-        float x = 25.f + 8 * i;
-        rect(g, {x, 23, 7, 32}, white);
+// The white artwork is the die. Cache the recess, inner shadow and lower metal lip
+// at three times the nominal toolbar size, shared by every editor.
+struct StampedMark {
+    Image plateImage{Image::ARGB, 672, 168, true};
+    StampedMark() {
+        auto source = ImageFileFormat::loadFrom(ConsoleArt::PanaphillMark_png,
+                                                ConsoleArt::PanaphillMark_pngSize);
+        if (!source.isValid())
+            return;
+        auto die = source.getClippedImage({48, 80, 1632, 408});
+        Image mask(Image::SingleChannel, die.getWidth(), die.getHeight(), false);
+        {
+            Image::BitmapData input(die, Image::BitmapData::readOnly);
+            Image::BitmapData output(mask, Image::BitmapData::writeOnly);
+            for (int y = 0; y < input.height; ++y) {
+                auto *row = output.getLinePointer(y);
+                for (int x = 0; x < input.width; ++x) {
+                    const auto pixel = input.getPixelColour(x, y);
+                    row[x] = uint8_t(jlimit(0, 255, (pixel.getRed() * pixel.getAlpha() / 255 - 125) * 3));
+                }
+            }
+        }
+        mask = mask.rescaled(672, 168, Graphics::highResamplingQuality);
+        Image::BitmapData pixels(mask, Image::BitmapData::readOnly);
+        Image::BitmapData out(plateImage, Image::BitmapData::writeOnly);
+        auto coverage = [&](int x, int y) {
+            return pixels.getLinePointer(jlimit(0, 167, y))[jlimit(0, 671, x)] / 255.f;
+        };
+        for (int y = 0; y < out.height; ++y) {
+            for (int x = 0; x < out.width; ++x) {
+                float depth = coverage(x, y);
+                float above = coverage(x - 1, y - 3);
+                float below = coverage(x + 1, y + 3);
+                float light = jmax(0.f, above - depth);
+                float shadow = jmax(0.f, below - depth);
+                float alpha = depth + .64f * light + .44f * shadow;
+                if (alpha <= 0) continue;
+                float floor = 10 + 25 * above + 17 * y / 168.f;
+                float grey = (depth * floor + .64f * light * 235) / alpha;
+                out.setPixelColour(x, y, gray(uint8_t(grey)).withAlpha(jmin(1.f, alpha)));
+            }
+        }
     }
-    for (float x : {30.f, 38.f, 54.f})
-        rect(g, {x, 23, 5, 19}, gray(44));
-    label(g, "PANAPHILL", {77, 14, 174, 50}, 29, white, Justification::centredLeft, .025f);
-}
+    void draw(Graphics &g, R bounds) const {
+        Graphics::ScopedSaveState save(g);
+        g.setImageResamplingQuality(Graphics::highResamplingQuality);
+        g.drawImage(plateImage, bounds);
+    }
+};
 inline void divider(Graphics &g, float x, float y, float height) {
     rect(g, {x, y, 1, height}, gray(21));
     rect(g, {x + 1, y, 1, height}, white.withAlpha(.15f));
