@@ -9,6 +9,7 @@ using namespace pan;
 namespace {
 constexpr int W = 1240, H = 686;
 enum Action {
+    PluginPage = 90, AboutPage,
     Prev = 100,
     Next,
     Bank,
@@ -45,6 +46,7 @@ struct Hit {
     int id;
     bool knob = false;
     int option = -1;
+    bool onOrgan = false;
 };
 
 // All open editors share one decoded set. No file I/O or image decoding during painting.
@@ -74,6 +76,8 @@ struct VitalisImages {
 class Panel final : public AudioProcessorEditor, private Timer {
     Panaphill &proc;
     SharedResourcePointer<Roboto> fontResource;
+    SharedResourcePointer<StampedMark> markArt;
+    bool about = false, overOrgan = false, draggingOrgan = false;
     SharedResourcePointer<AndazImages> art;
     SharedResourcePointer<VitalisImages> verb;
     console_ui::Console console;
@@ -270,6 +274,8 @@ class Panel final : public AudioProcessorEditor, private Timer {
         hits.clear();
         showTags = false;
         overlay = id;
+        if (id == Info) about = false;
+        overOrgan = false;
         hover = -1;
         message.clear();
         bool search = id == Bank;
@@ -545,6 +551,7 @@ class Panel final : public AudioProcessorEditor, private Timer {
         console.draw(g, large);
         if (!large && overlay)
             return;
+        const auto firstHit = hits.size();
         hit(view.box(258, 65, 1788, 210), large ? Ignore : OrganDetail);
         hit(view.box(298, 310, 95, 153), OrganPower);
         for (int i = 0; i < 10; ++i) {
@@ -556,6 +563,8 @@ class Panel final : public AudioProcessorEditor, private Timer {
         }
         for (int i = 0; i < 6; ++i)
             hit(view.box(console_ui::dialX[i] - 65, 310, 130, 148), console_ui::knobs[i], true);
+        for (auto i = firstHit; i < hits.size(); ++i)
+            hits[i].onOrgan = true;
     }
     void organZoom(Graphics &g) {
         hits.clear();
@@ -938,7 +947,7 @@ class Panel final : public AudioProcessorEditor, private Timer {
 
     void bars(Graphics &g) {
         strip(g, {0, 0, W, 78});
-        logo(g);
+        markArt->draw(g, {14, 10, 224, 56});
         divider(g, 251, 13, 50);
         button(g, {274, 17, 44, 42}, "", Prev);
         arrow(g, 296, 38, 1, white, 6);
@@ -970,20 +979,15 @@ class Panel final : public AudioProcessorEditor, private Timer {
         arrow(g, 364, 644, 0, paper);
         divider(g, 404, 605, 63);
 
-        int h = dragId >= 0 ? dragId : hover;
-        String hint = now() < statusUntil   ? status
-                      : h == OrganDetail || (h >= 0 && h < Count) ? consoleHint(h)
-                      : values[Output] == 2
-                          ? String("Dry / spring stems    /    Pedals bypassed")
-                          : String();
-        if (playingKey && proc.mouseKey.load() >= 36) {
-            int note = proc.mouseKey.load();
-            hint = String("Key    /    ") + MidiMessage::getMidiNoteName(note, true, true, 4);
-            if (note >= 36 && note < 53 && values[Manual] == 2)
-                hint += "    /    " + String(chordNames[note - 36]);
+        if (!overlay && !advanced && !playingKey && menuId < 0 && pendingLearn < 0) {
+            if (dragId >= 0 ? draggingOrgan : overOrgan)
+                label(g, consoleHint(dragId >= 0 ? dragId : hover), {175, 536, 890, 32}, 16, paper,
+                      Justification::centred, .045f);
+            if (now() < statusUntil) {
+                plate(g, {402, 90, 436, 32}, 48, 32);
+                label(g, status, {410, 90, 420, 32}, 15, white);
+            }
         }
-        if (overlay != OrganDetail && !advanced)
-            label(g, hint, {175, 536, 890, 32}, 16, paper, Justification::centred, .045f);
         plate(g, {425, 622, 500, 42}, 34, 39, true);
         for (int i = 0; i < 2; ++i) {
             float y = 630.f + 16 * i;
@@ -1149,6 +1153,41 @@ class Panel final : public AudioProcessorEditor, private Timer {
                    int(values[Output]) == i);
     }
 
+    void infoPage(Graphics &g) {
+        markArt->draw(g, {337, 160, 188, 47});
+        label(g, "v" JucePlugin_VersionString, {540, 168, 92, 33}, 16, dim, Justification::centredLeft);
+        button(g, {655, 167, 95, 35}, "PLUGIN", PluginPage, !about);
+        button(g, {752, 167, 92, 35}, "ABOUT", AboutPage, about);
+        plate(g, {331, 222, 578, 296}, 34, 44, true);
+        auto left = Justification::centredLeft;
+        if (about) {
+            // ASCII source avoids code-page conversions when the file is re-saved.
+            const auto story = String::fromUTF8(
+                u8"The plugin was made by Bar\u00e1th Mil\u00e1n 'Milti\u00e1d\u00e9sz' for his friend "
+                u8"Beke Istv\u00e1n 'Bex' after his legendary Phillicorda used in his former "
+                u8"band 'Ivan & The Parazol'. His instrument could be heard everyday "
+                u8"then, and now too, because it is now in Henri Gonzo's hands, the "
+                u8"leader of 'Fran Palermo' and 'Henri Gonzo \u00e9s a Pap\u00edrs\u00e1rk\u00e1nyok'.");
+            g.setColour(paper);
+            g.setFont(blackFont(20));
+            g.drawMultiLineText(story, 358, 266, 524, left, 7.f);
+            line(g, 358, 453, 882, 453, gray(87));
+            label(g, "tulqaudio.hu, 2026", {358, 463, 524, 38}, 17, dim, left);
+            return;
+        }
+        auto section = [&](float y, String heading, String first, String second) {
+            label(g, heading, {357, y, 526, 20}, 14, dim, left, .085f);
+            label(g, first, {357, y + 24, 526, 23}, 17, white, left);
+            label(g, second, {357, y + 47, 526, 23}, 17, paper, left);
+        };
+        section(240, "INSTRUMENT", "Panaphill models the early Philips Philicorda. Its 49 keys share",
+                "12 oscillators. Octave dividers generate the 8', 4' and 2' pitches.");
+        section(332, "REGISTRATION", "Combine five Vox stops, vibrato and Reverbeo spring reverb.",
+                "Open Advanced to switch models or shape the envelope and LFO.");
+        section(424, "PEDALS & CONTROL", "Add grit with Andaz Fuzz and space with Vitalis Stereo Reverb.",
+                "Right-click a knob for MIDI Learn. Shift-drag for fine adjustment.");
+    }
+
     void modal(Graphics &g) {
         hits.clear();
         rect(g, {0, 0, W, H}, Colours::black.withAlpha(.62f));
@@ -1156,23 +1195,10 @@ class Panel final : public AudioProcessorEditor, private Timer {
         plate(g, box, 72, 48);
         button(g, {860, 167, 47, 35}, "", Close);
         cross(g, {884, 184}, white);
-        label(g, overlay == Info ? "Panaphill   /   " JucePlugin_VersionString : "Instrument settings",
-              {343, 163, 509, 44}, 26, white, Justification::centredLeft);
         if (overlay == Info) {
-            StringArray lines{"Advanced opens model, stops, ADSR and LFO 2. Click the lid to zoom.",
-                              "Play MIDI 36-84 or drag across the keys. CC11 controls swell.",
-                              "CC1 adds vibrato. CC64 sustains. Pitch bend spans two semitones.",
-                              "Split and Chords use the lowest 17 keys. Vox 3 has its own 2' feed.",
-                              "Right-click a knob for MIDI Learn. Shift-drag for precision.",
-                              "Tap twice for pre-delay. Hold for Infinite or click Beat to latch.",
-                              "Dry L / Spring R prints separate stems and bypasses both pedals.",
-                              "Save creates a .panaphill file. Open your bank from the preset name."};
-            int y = 222;
-            for (auto &s : lines) {
-                label(g, s, {345, float(y), 555, 30}, 16.6f, paper, Justification::centredLeft);
-                y += 35;
-            }
+            infoPage(g);
         } else {
+            label(g, "Instrument settings", {343, 163, 509, 44}, 26, white, Justification::centredLeft);
             knob(g, 411, 288, 34, Tune, "Tune", white, highlight);
             knob(g, 551, 288, 34, Age, "Spread", white, highlight);
             knob(g, 691, 288, 34, Contact, "Contact", white, highlight);
@@ -1292,6 +1318,10 @@ class Panel final : public AudioProcessorEditor, private Timer {
             return;
         }
         switch (id) {
+        case PluginPage:
+        case AboutPage:
+            about = id == AboutPage;
+            break;
         case Advanced:
             advanced=!advanced;
             stage(0);
@@ -1456,8 +1486,9 @@ class Panel final : public AudioProcessorEditor, private Timer {
     void mouseMove(const MouseEvent &e) override {
         auto pos = pt(e);
         auto h = at(pos);
-        if (hover != h.id)
+        if (hover != h.id || overOrgan != h.onOrgan)
             repaint();
+        overOrgan = h.onOrgan;
         hover = h.id;
         setMouseCursor(h.id == Master                    ? MouseCursor::LeftRightResizeCursor
                        : h.knob                          ? MouseCursor::UpDownResizeCursor
@@ -1465,12 +1496,15 @@ class Panel final : public AudioProcessorEditor, private Timer {
                                                          : MouseCursor::NormalCursor);
     }
     void mouseExit(const MouseEvent &) override {
+        overOrgan = false;
         hover = -1;
         repaint();
     }
     void mouseDown(const MouseEvent &e) override {
         auto pos = pt(e);
         auto h = at(pos);
+        overOrgan = h.onOrgan;
+        hover = h.id;
         if (e.mods.isPopupMenu()) {
             if (h.knob)
                 showMenu(h.id, pos, true);
@@ -1509,6 +1543,7 @@ class Panel final : public AudioProcessorEditor, private Timer {
                 proc.change(h.id, spec[h.id].init);
                 return;
             }
+            draggingOrgan = h.onOrgan;
             dragId = h.id;
             startVal = proc.param(dragId).getValue();
             proc.param(dragId).beginChangeGesture();
@@ -1579,6 +1614,7 @@ class Panel final : public AudioProcessorEditor, private Timer {
         if (dragId >= 0 && dragId < Count)
             proc.param(dragId).endChangeGesture();
         dragId = -1;
+        draggingOrgan = false;
         if (playingKey)
             proc.mouseKey = -1;
         playingKey = false;
@@ -1602,7 +1638,10 @@ class Panel final : public AudioProcessorEditor, private Timer {
                 lastTap = pressedAt;
             }
         }
+        const bool releasedKnob = dragId >= 0 && dragId < Count;
         endDrag();
+        if (releasedKnob)
+            mouseMove(e);
         repaint();
     }
 };

@@ -205,10 +205,67 @@ int main() {
         editor->mouseUp(event);
         snap();
     };
+    // Exercise both acute and double-acute accents through the real preset field.
+    const auto vowels = String::fromUTF8(u8"\u00c1\u00c9\u00cd\u00d3\u00d6\u0150\u00da\u00dc\u0170"
+                                          u8"\u00e1\u00e9\u00ed\u00f3\u00f6\u0151\u00fa\u00fc\u0171");
+    snap();
+    ui(825, 37);
+    TextEditor *field = nullptr;
+    for (auto *child : editor->getChildren())
+        if (auto *input = dynamic_cast<TextEditor *>(child); input && input->isVisible())
+            field = input;
+    VERIFY(field && vowels.length() == 18);
+    field->selectAll();
+    field->insertTextAtCaret(vowels);
+    VERIFY(field->getText() == vowels);
+    auto face = field->getFont().getTypefacePtr();
+    VERIFY(face != nullptr);
+    for (auto ch : vowels)
+        VERIFY(face->getNominalGlyphForCodepoint(ch).value_or(0) != 0);
+    editor->keyPressed(KeyPress(KeyPress::escapeKey));
+    const auto oldName = p.name();
+    p.rename(vowels);
+    MemoryBlock accentedState;
+    p.getStateInformation(accentedState);
+    p.rename(oldName);
+    p.setStateInformation(accentedState.getData(), int(accentedState.getSize()));
+    VERIFY(p.name() == vowels);
+    p.rename(oldName);
+    snap();
     for (float k : {.7f, 1.6f, 1.f}) {
         scale = k;
         editor->setSize(roundToInt(k * 1240), roundToInt(k * 686));
         snap();
+        auto hoverAt = [&](float x, float y) {
+            auto pt = Point<float>(x, y) * k;
+            editor->mouseMove(mouse(pt, pt));
+            return snap();
+        };
+        auto hint = (Rectangle<float>(175, 536, 890, 32) * k).getSmallestIntegerContainer();
+        auto idle = hoverAt(112, 120);
+        VERIFY(differs(idle, hoverAt(381, 342), hint)); // Organ
+        VERIFY(!differs(idle, hoverAt(826, 314), hint)); // Andaz
+        VERIFY(!differs(idle, hoverAt(966, 273), hint)); // Vitalis
+        VERIFY(!differs(idle, hoverAt(1099, 644), hint)); // Master
+        auto dial = Point<float>(381, 342) * k;
+        auto pedal = Point<float>(826, 320) * k;
+        editor->mouseDown(mouse(dial, dial));
+        editor->mouseDrag(mouse(pedal, dial));
+        VERIFY(differs(idle, snap(), hint));
+        editor->mouseUp(mouse(pedal, dial));
+        VERIFY(!differs(idle, snap(), hint));
+        editor->mouseDown(mouse(pedal, pedal));
+        editor->mouseDrag(mouse(dial, pedal));
+        VERIFY(!differs(idle, snap(), hint));
+        editor->mouseUp(mouse(dial, pedal));
+        ui(1200, 36);
+        auto pluginPage = snap();
+        ui(800, 182);
+        auto body = (Rectangle<float>(350, 240, 535, 230) * k).getSmallestIntegerContainer();
+        VERIFY(differs(pluginPage, snap(), body));
+        ui(696, 182);
+        VERIFY(!differs(pluginPage, snap(), body));
+        ui(883, 184);
         ui(1040, 37);
         ui(220, 137);
         VERIFY(p.value(Model) == 1);

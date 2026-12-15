@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Panaphill VERSION 0.6.0 LANGUAGES C CXX)
+project(Panaphill VERSION 1.0.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -22,7 +22,7 @@ if(APPLE)
     list(PREPEND PANAPHILL_FORMATS AU)
 endif()
 juce_add_plugin(Panaphill
-    COMPANY_NAME "Panaphill"
+    COMPANY_NAME "TULQ AUDIO"
     BUNDLE_ID "audio.panaphill.instrument"
     PLUGIN_MANUFACTURER_CODE Pnph PLUGIN_CODE Ph62
     FORMATS ${PANAPHILL_FORMATS}
@@ -41,7 +41,7 @@ juce_add_binary_data(VitalisArt NAMESPACE VitalisArt HEADER_NAME VitalisArt.h SO
 juce_add_binary_data(ConsoleArt NAMESPACE ConsoleArt HEADER_NAME ConsoleArt.h SOURCES
     Art/Console/Console.png Art/Console/StopsOn.png
     Art/Console/Half0.png Art/Console/Half1.png Art/Console/Half2.png
-    Art/Console/Down0.png Art/Console/Down1.png Art/Console/Down2.png)
+    Art/Console/Down0.png Art/Console/Down1.png Art/Console/Down2.png Art/Spotlight.png Art/PanaphillMark.png)
 target_link_libraries(Panaphill PRIVATE PanelFont AndazArt VitalisArt ConsoleArt)
 target_sources(Panaphill PRIVATE Plugin.cpp Editor.cpp)
 target_compile_definitions(Panaphill PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
